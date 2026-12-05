@@ -103,7 +103,8 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       const job = {
         id: jobId,
         status: 'queued',
-        progress: { percent: 0, status: 'Waiting to start' },\n        logs: ['> KodaMesh downloaded the file'],
+        progress: { percent: 0, status: 'Waiting to start' },
+        logs: ['> KodaMesh downloaded the file'],
         result: null,
         error: null,
         createdAt: Date.now()
