@@ -103,7 +103,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       const job = {
         id: jobId,
         status: 'queued',
-        progress: { percent: 0, status: 'Waiting to start' },
+        progress: { percent: 0, status: 'Waiting to start' },\n        logs: ['> KodaMesh downloaded the file'],
         result: null,
         error: null,
         createdAt: Date.now()
@@ -141,7 +141,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
 app.get('/api/jobs/:jobId', (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job) return res.status(404).json({ error: 'Job not found or expired.' });
-  const payload = { status: job.status, progress: job.progress };
+  const payload = { status: job.status, progress: job.progress, logs: job.logs };
   if (job.status === 'completed') payload.result = job.result;
   if (job.status === 'failed') payload.error = job.error;
   res.json(payload);
