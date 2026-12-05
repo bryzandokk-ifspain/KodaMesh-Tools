@@ -801,6 +801,8 @@ async function processPackFromDownload(
                 sourceZipBuffer
             );
 
+        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh opened the archive');
+
         const filesByName =
             new Map();
 
