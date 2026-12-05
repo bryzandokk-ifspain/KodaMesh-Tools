@@ -930,6 +930,7 @@ async function processPackFromDownload(
                 '[PORTPACK] Selected wool files missing and skipped:',
                 missingWool
             );
+            if (typeof interaction?.log === 'function') interaction.log(`! ${missingWool.join(', ')} not found`);
         }
 
 
@@ -1223,6 +1224,10 @@ async function processPackFromDownload(
 
         if (invalidSquareTextures.length > 0) {
 
+            if (typeof interaction?.log === 'function') {
+                interaction.log(`> KodaMesh is automatically cropping ${invalidSquareTextures.map(texture => texture.imageName).join(', ')}`);
+            }
+
             const shouldCrop =
                 await confirmCropInvalidTextures(
                     interaction,
@@ -1254,6 +1259,7 @@ async function processPackFromDownload(
                 )
             );
 
+            if (typeof interaction?.log === 'function') interaction.log('> KodaMesh finished automatic PNG cropping');
             console.log(
                 '[PORTPACK] Invalid textures cropped:',
                 invalidSquareTextures.map(
