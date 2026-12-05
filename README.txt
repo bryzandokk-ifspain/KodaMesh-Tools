@@ -11,7 +11,6 @@ IMPORTANT ARCHITECTURE
 DigitalPlat htdocs serves the public website only. It does not run this Node.js API on ordinary static hosting.
 The Node server must run on a Node.js host such as Render. The browser sends the ZIP directly to that API.
 The Roblox Open Cloud API key stays on the backend and must never be uploaded to htdocs.
-No external CAPTCHA or visitor verification service is required.
 
 PART 1 — BACKEND HOST (RENDER)
 1. Upload the contents of this project to a GitHub repository. Do not upload a filled .env file.
