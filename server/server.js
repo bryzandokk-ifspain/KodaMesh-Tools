@@ -116,9 +116,23 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       setImmediate(async () => {
         job.status = 'processing';
         try {
-          const result = await portPack(req.file.buffer, req.file.originalname, progress => {
-            job.progress = progress;
-          });
+          const result = await portPack(
+            req.file.buffer,
+            req.file.originalname,
+            progress => {
+              job.progress = progress;
+              if (progress?.status) {
+                const status = String(progress.status);
+                const itemName = status.includes(' • ') ? status.split(' • ').pop() : null;
+                const line = itemName ? `> ${itemName} converted` : `> ${status}`;
+                if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
+              }
+            },
+            null,
+            line => {
+              if (typeof line === 'string' && job.logs[job.logs.length - 1] !== line) job.logs.push(line);
+            }
+          );
           job.result = result;
           job.status = 'completed';
           job.progress = { percent: 100, status: 'PortPack completed' };
