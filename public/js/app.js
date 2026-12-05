@@ -19,15 +19,9 @@
   const copySky = document.getElementById("copy-sky");
   let selectedFile = null;
   let activeJob = false;
-  let turnstileToken = "";
-
-  window.onTurnstileSuccess = token => { turnstileToken = token || ""; updatePortButton(); };
-  window.onTurnstileExpired = () => { turnstileToken = ""; updatePortButton(); };
-  window.onTurnstileError = () => { turnstileToken = ""; updatePortButton(); showNotice("Cloudflare verification could not load. Refresh the page and try again.", true); };
-
   const formatSize = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   const apiUrl = path => `${API_BASE_URL}${path}`;
-  function updatePortButton() { port.disabled = !selectedFile || activeJob || !turnstileToken || !API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND"); }
+  function updatePortButton() { port.disabled = !selectedFile || activeJob || !API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND"); }
   function showNotice(message, isError = false) { notice.textContent = message; notice.classList.remove("hidden", "error"); if (isError) notice.classList.add("error"); }
   function clearNotice() { notice.textContent = ""; notice.classList.add("hidden"); notice.classList.remove("error"); }
   function setProgress(percent, status) {
@@ -70,7 +64,6 @@
   }
   async function runPortPack() {
     if (!selectedFile || activeJob) return;
-    if (!turnstileToken) return showNotice("Complete the Cloudflare verification first.", true);
     if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) return showNotice("The API address has not been configured in js/config.js.", true);
     activeJob = true; updatePortButton(); remove.disabled = true;
     resultState.textContent = "PROCESSING"; mainState.textContent = "RUNNING"; skyState.textContent = "RUNNING";
@@ -78,7 +71,7 @@
     try {
       setProgress(1, "Uploading resource pack");
       const form = new FormData(); form.append("pack", selectedFile, selectedFile.name);
-      const response = await fetch(apiUrl("/api/portpack"), { method: "POST", headers: { "x-turnstile-token": turnstileToken }, body: form });
+      const response = await fetch(apiUrl("/api/portpack"), { method: "POST", body: form });
       const data = await readJson(response);
       const result = await pollJob(data.jobId);
       mainOutput.value = result.compressedJson || ""; skyOutput.value = result.skyJsonString || "";
@@ -93,7 +86,6 @@
       showNotice(message, true);
     } finally {
       activeJob = false; remove.disabled = false;
-      if (window.turnstile) { turnstileToken = ""; try { window.turnstile.reset(); } catch {} }
       updatePortButton();
     }
   }
