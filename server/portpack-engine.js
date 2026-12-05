@@ -869,14 +869,12 @@ async function processPackFromDownload(
 
 
         if (missingImages.length > 0) {
-            const missingList = missingImages
-                .map(imageName => `- ${ITEMS_PATH}/${imageName}`)
-                .join('\n');
-
-            throw new Error(
-                `Missing ${missingImages.length} required resource texture(s):\n${missingList}`
-            );
+            const missingList = missingImages.join(', ');
+            if (typeof interaction?.log === 'function') interaction.log(`! ${missingList} not found`);
+            console.warn('[PORTPACK] Missing item textures; continuing with available assets:', missingImages);
         }
+
+        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh found the available assets');
 
         const availableItemImages =
             selectedItemImages.filter(
@@ -1112,6 +1110,7 @@ async function processPackFromDownload(
                             ),
                             buffer
                         );
+                        if (typeof interaction?.log === 'function') interaction.log(`> ${imageName} loaded`);
                     }
                 )
             );
@@ -2087,6 +2086,8 @@ async function processPackFromDownload(
         // MAIN JSON
         // ====================================================
 
+        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh converted the available assets');
+        if (typeof interaction?.log === 'function') interaction.log('> Extracting MeshIDs');
         await updateProgress(
             interaction,
             96,
@@ -2129,6 +2130,7 @@ async function processPackFromDownload(
         // zstdCompress() uses a streaming frame and may omit the frame
         // content-size field. Bridge Duels expects that size to be present.
         // zstdCompressSync() creates a single-pass frame with a known size.
+        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh is compressing the Main JSON');
         const compressedBuffer = zstdCompressSync(
             jsonBuffer,
             {
@@ -2238,6 +2240,7 @@ async function processPackFromDownload(
         // DONE
         // ====================================================
 
+        if (typeof interaction?.log === 'function' && skyJsonString) interaction.log('> KodaMesh generated the Sky JSON');
         await updateProgress(
             interaction,
             100,
@@ -3691,14 +3694,15 @@ function sleep(
 // WEB API ENTRY POINT
 // ============================================================
 
-async function portPack(zipBuffer, displayName, onProgress = () => {}, recolorHex = null) {
+async function portPack(zipBuffer, displayName, onProgress = () => {}, recolorHex = null, onLog = () => {}) {
     if (!Buffer.isBuffer(zipBuffer)) zipBuffer = Buffer.from(zipBuffer || []);
     if (zipBuffer.length < 4 || zipBuffer[0] !== 0x50 || zipBuffer[1] !== 0x4b) {
         throw new Error('The uploaded file is not a valid ZIP archive.');
     }
     const context = {
         user: { id: 'web-client' },
-        progress: onProgress
+        progress: onProgress,
+        log: onLog
     };
     return processPackFromDownload(
         context,
