@@ -124,8 +124,10 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               if (progress?.status) {
                 const status = String(progress.status);
                 const itemName = status.includes(' • ') ? status.split(' • ').pop() : null;
-                const line = itemName ? `> ${itemName} converted` : `> ${status}`;
-                if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
+                if (!itemName) {
+                  const line = `> ${status}`;
+                  if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
+                }
               }
             },
             null,
