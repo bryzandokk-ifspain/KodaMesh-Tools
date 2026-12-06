@@ -1235,6 +1235,21 @@ async function processPackFromDownload(
 
 
         let completed = 0;
+        const itemUploadProgress = new Array(availableItemImages.length).fill(0);
+
+        const reportItemUploadProgress = async (index, fraction) => {
+            itemUploadProgress[index] = Math.max(
+                itemUploadProgress[index],
+                Math.max(0, Math.min(1, Number(fraction) || 0))
+            );
+            const average = itemUploadProgress.reduce((sum, value) => sum + value, 0) /
+                Math.max(1, itemUploadProgress.length);
+            await updateProgress(
+                interaction,
+                15 + average * 69,
+                'Uploading and processing assets on Roblox'
+            );
+        };
 
 
         await updateProgress(
@@ -1257,7 +1272,7 @@ async function processPackFromDownload(
             await runWithConcurrency(
                 availableItemImages,
                 CONCURRENCY,
-                async imageName => {
+                async (imageName, imageIndex) => {
 
                     const imagePath =
                         path.join(
@@ -1353,11 +1368,17 @@ async function processPackFromDownload(
                     }
 
 
+                    await reportItemUploadProgress(imageIndex, 0.05);
+
                     const textureUploadPromise =
                         uploadAsset(
                             texturePath,
                             'Image',
-                            `PortPack_${baseName}_Texture_${Date.now()}`
+                            `PortPack_${baseName}_Texture_${Date.now()}`,
+                            fraction => reportItemUploadProgress(
+                                imageIndex,
+                                needsMesh ? fraction * 0.42 : fraction * 0.94
+                            )
                         );
 
 
@@ -1402,13 +1423,17 @@ async function processPackFromDownload(
                     ) {
 
                         await meshPromise;
-
+                        await reportItemUploadProgress(imageIndex, 0.52);
 
                         modelId =
                             await uploadAsset(
                                 glbPath,
                                 'Model',
-                                `PortPack_${baseName}_Mesh_${Date.now()}`
+                                `PortPack_${baseName}_Mesh_${Date.now()}`,
+                                fraction => reportItemUploadProgress(
+                                    imageIndex,
+                                    0.52 + fraction * 0.46
+                                )
                             );
                     }
 
@@ -1432,6 +1457,7 @@ async function processPackFromDownload(
 
 
                     completed++;
+                    await reportItemUploadProgress(imageIndex, 1);
 
 
                     const progress =
@@ -2219,8 +2245,8 @@ async function processPackFromDownload(
         if (typeof interaction?.log === 'function' && skyJsonString) interaction.log('> KodaMesh generated the Sky JSON');
         await updateProgress(
             interaction,
-            100,
-            recolorHex ? `Port pack recolored with #${recolorHex}` : 'Port pack finished'
+            99,
+            recolorHex ? `Finalizing recolored pack #${recolorHex}` : 'Finalizing PortPack results'
         );
 
 
@@ -2775,7 +2801,8 @@ async function hueShiftPngFile(filePath, hex) {
 async function uploadAsset(
     filePath,
     assetType,
-    name
+    name,
+    onProgress = () => {}
 ) {
 
     const apiKey =
@@ -2941,6 +2968,11 @@ async function uploadAsset(
         const data =
             statusRes.data;
 
+        // Report bounded, incremental activity while Roblox processes the
+        // upload. The caller aggregates this with the other active assets.
+        if (typeof onProgress === 'function') {
+            await onProgress(Math.min(0.95, (i + 1) / ASSET_POLL_ATTEMPTS));
+        }
 
         if (
             data.done === true
@@ -2982,6 +3014,8 @@ async function uploadAsset(
                     )
             );
 
+
+            if (typeof onProgress === 'function') await onProgress(1);
 
             return String(
                 assetId
