@@ -11,6 +11,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const MAX_UPLOAD = 100 * 1024 * 1024;
 const JOB_TTL = 60 * 60 * 1000;
+const SKY_SELECTION_TTL = 15 * 60 * 1000;
 const jobs = new Map();
 let runningJobs = 0;
 const MAX_CONCURRENT_JOBS = Math.max(1, Math.min(3, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
@@ -43,22 +44,23 @@ app.use(helmet({
   } }
 }));
 
-// Per-IP request limits: 30 API requests per 10 minutes and 4 conversions per hour.
-const apiLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 30,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: { error: 'Too many requests. Please wait a few minutes.' }
-});
+// Rate-limit conversion creation separately from job polling. Polling is frequent
+// by design, so it must not consume the upload/conversion request budget.
 const createLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: 4,
+  limit: 20,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: { error: 'You have reached the hourly conversion limit. Try again later.' }
+  message: { error: 'Conversion limit reached. Please try again later.' }
 });
-app.use('/api', apiLimiter);
+const jobPollLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 180,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many status checks. Please slow down and retry.' }
+});
+app.use(express.json({ limit: '8kb' }));
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -105,6 +107,11 @@ app.post('/api/portpack', createLimiter, (req, res) => {
         status: 'queued',
         progress: { percent: 0, status: 'Waiting to start' },
         logs: ['> KodaMesh downloaded the file'],
+        skyOptions: [],
+        skyPreviews: new Map(),
+        resolveSkySelection: null,
+        rejectSkySelection: null,
+        skySelectionTimer: null,
         result: null,
         error: null,
         createdAt: Date.now()
@@ -134,6 +141,27 @@ app.post('/api/portpack', createLimiter, (req, res) => {
             null,
             line => {
               if (typeof line === 'string' && job.logs[job.logs.length - 1] !== line) job.logs.push(line);
+            },
+            async (skyNames, skyFiles) => {
+              const previewEntries = await Promise.all(skyNames.map(async skyName => [
+                skyName,
+                await skyFiles[skyName].buffer()
+              ]));
+              job.skyPreviews = new Map(previewEntries);
+              job.skyOptions = skyNames.map(skyName => ({ name: skyName }));
+              job.status = 'awaiting_sky_selection';
+              job.progress = { percent: 88, status: 'Waiting for sky selection' };
+              job.logs.push('> Select the sky you want to use');
+
+              return new Promise((resolve, reject) => {
+                job.resolveSkySelection = resolve;
+                job.rejectSkySelection = reject;
+                job.skySelectionTimer = setTimeout(() => {
+                  job.rejectSkySelection?.(new Error('Sky selection timed out. Start a new conversion.'));
+                  job.resolveSkySelection = null;
+                  job.rejectSkySelection = null;
+                }, SKY_SELECTION_TTL);
+              });
             }
           );
           job.result = result;
@@ -155,13 +183,56 @@ app.post('/api/portpack', createLimiter, (req, res) => {
   });
 });
 
-app.get('/api/jobs/:jobId', (req, res) => {
+app.get('/api/jobs/:jobId', jobPollLimiter, (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job) return res.status(404).json({ error: 'Job not found or expired.' });
   const payload = { status: job.status, progress: job.progress, logs: job.logs };
+  if (job.status === 'awaiting_sky_selection') payload.skyOptions = job.skyOptions;
   if (job.status === 'completed') payload.result = job.result;
   if (job.status === 'failed') payload.error = job.error;
   res.json(payload);
+});
+
+app.get('/api/jobs/:jobId/sky-preview/:skyName', (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job || job.status !== 'awaiting_sky_selection') {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+  const preview = job.skyPreviews.get(req.params.skyName);
+  if (!preview) return res.status(404).json({ error: 'Sky preview not found.' });
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(preview);
+});
+
+app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job || job.status !== 'awaiting_sky_selection' || typeof job.resolveSkySelection !== 'function') {
+    return res.status(409).json({ error: 'This job is not waiting for a sky selection.' });
+  }
+
+  if (req.body?.cancel === true) {
+    clearTimeout(job.skySelectionTimer);
+    job.rejectSkySelection?.(new Error('Sky selection was cancelled.'));
+    job.resolveSkySelection = null;
+    job.rejectSkySelection = null;
+    return res.json({ success: true, cancelled: true });
+  }
+
+  const skyName = String(req.body?.skyName || '');
+  if (!job.skyOptions.some(option => option.name === skyName)) {
+    return res.status(400).json({ error: 'Choose one of the available skies.' });
+  }
+
+  clearTimeout(job.skySelectionTimer);
+  const resolve = job.resolveSkySelection;
+  job.resolveSkySelection = null;
+  job.rejectSkySelection = null;
+  job.status = 'processing';
+  job.progress = { percent: 88, status: 'Processing selected sky' };
+  job.logs.push(`> Selected sky: ${skyName}`);
+  resolve(skyName);
+  res.json({ success: true, selected: skyName });
 });
 
 setInterval(() => {
