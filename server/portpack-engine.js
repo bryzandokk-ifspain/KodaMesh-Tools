@@ -27,7 +27,7 @@ const VALID_SIZES = [
 
 const FINAL_SIZE = 1024;
 
-const CONCURRENCY = 4;
+const CONCURRENCY = 2;
 
 const MAX_RETRIES = 2;
 const RETRY_BASE_DELAY = 800;
@@ -870,13 +870,13 @@ async function processPackFromDownload(
         }
 
 
+        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh found the available assets');
+
         if (missingImages.length > 0) {
             const missingList = missingImages.join(', ');
-            if (typeof interaction?.log === 'function') interaction.log(`! ${missingList} not found`);
-            console.warn('[PORTPACK] Missing item textures; continuing with available assets:', missingImages);
+            if (typeof interaction?.log === 'function') interaction.log(`! Missing required objects: ${missingList}`);
+            throw new Error(`Missing required objects: ${missingList}`);
         }
-
-        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh found the available assets');
 
         const availableItemImages =
             selectedItemImages.filter(
@@ -1010,62 +1010,9 @@ async function processPackFromDownload(
         );
 
 
-        // ====================================================
-        // SKY SELECT
-        // ====================================================
-
+        // Sky selection is intentionally delayed until the SKY stage,
+        // after required item and wool assets have been processed.
         let selectedSkyName = null;
-
-        if (
-            skySelected &&
-            foundSkyNames.length === 1
-        ) {
-
-            selectedSkyName =
-                foundSkyNames[0];
-
-            await updateProgress(
-                interaction,
-                9,
-                `Sky automatically detected: ${selectedSkyName}`
-            );
-
-        } else if (
-            skySelected &&
-            foundSkyNames.length > 1
-        ) {
-
-            selectedSkyName =
-                await selectSky(
-                    interaction,
-                    foundSkyNames,
-                    tempDir,
-                    foundSkyFiles
-                );
-
-            if (!selectedSkyName) {
-
-                throw new Error(
-                    'No sky was selected'
-                );
-            }
-
-            await updateProgress(
-                interaction,
-                9,
-                `Sky selected: ${selectedSkyName}`
-            );
-
-        } else if (
-            skySelected
-        ) {
-
-            await updateProgress(
-                interaction,
-                9,
-                'Sky selected but no compatible file was found. Continuing..'
-            );
-        }
 
 
         // ====================================================
@@ -1632,6 +1579,27 @@ async function processPackFromDownload(
 
         const skyAssets = {};
 
+        if (skySelected && foundSkyNames.length > 0) {
+            if (typeof interaction?.log === 'function') {
+                interaction.log(`> KodaMesh found ${foundSkyNames.length} available sky option(s)`);
+            }
+
+            if (typeof interaction?.selectSky === 'function') {
+                selectedSkyName = await interaction.selectSky(foundSkyNames, foundSkyFiles);
+            } else {
+                selectedSkyName = foundSkyNames[0];
+            }
+
+            if (!selectedSkyName || !foundSkyFiles[selectedSkyName]) {
+                throw new Error('No valid sky was selected.');
+            }
+
+            await updateProgress(interaction, 88, `Sky selected: ${selectedSkyName}`);
+        } else if (skySelected) {
+            if (typeof interaction?.log === 'function') {
+                interaction.log('! No compatible sky images were found. Sky JSON will be omitted.');
+            }
+        }
 
         if (
             selectedSkyName
@@ -3584,51 +3552,36 @@ async function retryOperation(
     label,
     maxRetries = MAX_RETRIES
 ) {
+    let lastError = null;
+    const attempts = Math.max(maxRetries, 5);
 
-    let lastError =
-        null;
-
-
-    for (
-        let attempt = 0;
-        attempt <= maxRetries;
-        attempt++
-    ) {
-
+    for (let attempt = 0; attempt <= attempts; attempt++) {
         try {
-
-            if (attempt > 0) {
-                const delay = RETRY_BASE_DELAY * Math.pow(2, attempt - 1);
-                await sleep(delay);
-            }
-
             return await operation();
-
         } catch (error) {
-
-            lastError =
-                error;
-
-
+            lastError = error;
             const status = error?.response?.status;
             const retryAfter = getRetryAfterMs(error);
             console.warn(
-                `[RETRY] ${label} → ${attempt + 1}/${maxRetries + 1}: ${error.message}`
+                `[RETRY] ${label} → ${attempt + 1}/${attempts + 1}: ${error.message}`
             );
 
-            if (attempt >= maxRetries) break;
+            if (attempt >= attempts) break;
 
-            if (status === 429 && retryAfter > 0) {
-                await sleep(Math.min(retryAfter, 60000));
-            }
+            // Roblox can issue long Retry-After windows. Never truncate the
+            // server's requested wait to 60 seconds and immediately retry.
+            const exponentialDelay = Math.min(60000, 5000 * Math.pow(2, attempt));
+            const delay = status === 429
+                ? (retryAfter > 0 ? retryAfter : exponentialDelay)
+                : Math.min(30000, RETRY_BASE_DELAY * Math.pow(2, attempt));
+
+            await sleep(delay);
         }
     }
 
-
     throw new Error(
-        `${label} failed after ${maxRetries + 1} attemps\n\n${
-            lastError?.message ||
-            'Unknown error'
+        `${label} failed after ${attempts + 1} attempts\n\n${
+            lastError?.message || 'Unknown error'
         }`
     );
 }
@@ -3702,7 +3655,7 @@ function sleep(
 // WEB API ENTRY POINT
 // ============================================================
 
-async function portPack(zipBuffer, displayName, onProgress = () => {}, recolorHex = null, onLog = () => {}) {
+async function portPack(zipBuffer, displayName, onProgress = () => {}, recolorHex = null, onLog = () => {}, onSkySelection = null) {
     if (!Buffer.isBuffer(zipBuffer)) zipBuffer = Buffer.from(zipBuffer || []);
     if (zipBuffer.length < 4 || zipBuffer[0] !== 0x50 || zipBuffer[1] !== 0x4b) {
         throw new Error('The uploaded file is not a valid ZIP archive.');
@@ -3710,7 +3663,8 @@ async function portPack(zipBuffer, displayName, onProgress = () => {}, recolorHe
     const context = {
         user: { id: 'web-client' },
         progress: onProgress,
-        log: onLog
+        log: onLog,
+        selectSky: onSkySelection
     };
     return processPackFromDownload(
         context,
