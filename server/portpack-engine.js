@@ -2909,7 +2909,14 @@ async function uploadAsset(
                             Infinity,
 
                         timeout:
-                            45000
+                            45000,
+
+                        onUploadProgress: event => {
+                            if (typeof onProgress === 'function' && event.total) {
+                                const fraction = Math.min(0.35, (event.loaded / event.total) * 0.35);
+                                Promise.resolve(onProgress(fraction)).catch(() => {});
+                            }
+                        }
                     }
                 );
             },
@@ -2971,7 +2978,7 @@ async function uploadAsset(
         // Report bounded, incremental activity while Roblox processes the
         // upload. The caller aggregates this with the other active assets.
         if (typeof onProgress === 'function') {
-            await onProgress(Math.min(0.95, (i + 1) / ASSET_POLL_ATTEMPTS));
+            await onProgress(0.35 + Math.min(0.64, (i + 1) / ASSET_POLL_ATTEMPTS * 0.64));
         }
 
         if (
@@ -3486,7 +3493,8 @@ async function runWithConcurrency(
             try {
 
                 await worker(
-                    items[index]
+                    items[index],
+                    index
                 );
 
             } catch (error) {
