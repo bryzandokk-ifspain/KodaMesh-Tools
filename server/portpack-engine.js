@@ -35,7 +35,7 @@ const RETRY_BASE_DELAY = 800;
 const ASSET_POLL_INTERVAL = 1500;
 const ASSET_POLL_ATTEMPTS = 180;
 
-const LUAU_POLL_INTERVAL = 500;
+const LUAU_POLL_INTERVAL = 1500;
 const LUAU_POLL_ATTEMPTS = 240;
 
 // Throttle Roblox operation-status requests across all concurrent uploads.
@@ -3277,18 +3277,16 @@ return HttpService
 
 
         const statusRes =
-            await axios.get(
-                `https://apis.roblox.com/cloud/v2/${taskPath}`,
-
-                {
-                    headers: {
-                        'x-api-key':
-                            apiKey
-                    },
-
-                    timeout:
-                        8000
-                }
+            await retryOperation(
+                () => axios.get(
+                    `https://apis.roblox.com/cloud/v2/${taskPath}`,
+                    {
+                        headers: { 'x-api-key': apiKey },
+                        timeout: 8000
+                    }
+                ),
+                `Luau task status ${i + 1}`,
+                5
             );
 
 
