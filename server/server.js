@@ -128,14 +128,13 @@ app.post('/api/portpack', createLimiter, (req, res) => {
             req.file.buffer,
             req.file.originalname,
             progress => {
-              job.progress = progress;
+              job.progress = {
+                percent: Math.max(0, Math.min(100, Number(progress?.percent) || 0)),
+                status: String(progress?.status || 'Processing')
+              };
               if (progress?.status) {
-                const status = String(progress.status);
-                const itemName = status.includes(' • ') ? status.split(' • ').pop() : null;
-                if (!itemName) {
-                  const line = `> ${status}`;
-                  if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
-                }
+                const line = `> ${String(progress.status)}`;
+                if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
               }
             },
             null,
@@ -167,6 +166,9 @@ app.post('/api/portpack', createLimiter, (req, res) => {
           job.result = result;
           job.status = 'completed';
           job.progress = { percent: 100, status: 'PortPack completed' };
+          if (job.logs[job.logs.length - 1] !== '> KodaMesh finished successfully!') {
+            job.logs.push('> KodaMesh finished successfully!');
+          }
         } catch (conversionError) {
           console.error(`[PORTPACK ${jobId}]`, conversionError);
           job.error = safeError(conversionError);
