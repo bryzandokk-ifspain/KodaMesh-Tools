@@ -195,14 +195,28 @@ app.get('/api/jobs/:jobId', jobPollLimiter, (req, res) => {
   res.json(payload);
 });
 
-app.get('/api/jobs/:jobId/sky-preview/:skyName', (req, res) => {
+app.get('/api/jobs/:jobId/sky-preview/:skyIndex', (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.status !== 'awaiting_sky_selection') {
     return res.status(404).json({ error: 'Sky preview not found.' });
   }
-  const preview = job.skyPreviews.get(req.params.skyName);
-  if (!preview) return res.status(404).json({ error: 'Sky preview not found.' });
+
+  // Use the option index instead of the filename: sky paths often contain
+  // slashes (for example mcpatcher/sky/world0/sky.png), which are unsafe
+  // as Express route parameters.
+  const index = Number(req.params.skyIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= job.skyOptions.length) {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+
+  const skyName = job.skyOptions[index]?.name;
+  const preview = job.skyPreviews.get(skyName);
+  if (!preview || !Buffer.isBuffer(preview)) {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+
   res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Length', String(preview.length));
   res.setHeader('Cache-Control', 'private, max-age=300');
   res.send(preview);
 });
