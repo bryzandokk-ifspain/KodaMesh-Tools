@@ -62,7 +62,7 @@ app.use(express.json({ limit: '8kb' }));
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD, files: 1, fields: 0 },
+  limits: { fileSize: MAX_UPLOAD, files: 1, fields: 10 },
   fileFilter: (_req, file, cb) => {
     if (!String(file.originalname || '').toLowerCase().endsWith('.zip')) {
       return cb(new Error('Only .zip resource packs are accepted.'));
@@ -70,6 +70,33 @@ const upload = multer({
     cb(null, true);
   }
 });
+
+function parseRecolorOptions(body) {
+  const rawHex = String(body?.recolorHex || '').replace(/^#/, '').trim();
+  if (!rawHex) return null;
+  if (!/^[0-9a-fA-F]{6}$/.test(rawHex)) {
+    throw new Error('Invalid HEX color. Use a 6-digit hex code like FF0000.');
+  }
+  const mode = String(body?.recolorMode || 'tint').toLowerCase() === 'accent_shift'
+    ? 'accent_shift'
+    : 'tint';
+
+  let items = null;
+  if (body?.recolorItems !== undefined) {
+    const parsed = typeof body.recolorItems === 'string'
+      ? JSON.parse(body.recolorItems)
+      : body.recolorItems;
+    if (Array.isArray(parsed)) {
+      items = parsed.map(x => String(x));
+    }
+  }
+
+  return {
+    hex: rawHex.toUpperCase(),
+    mode,
+    items
+  };
+}
 
 function safeError(error) {
   const raw = String(error?.message || 'Unknown conversion error');
@@ -97,6 +124,8 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       if (signature.length < 4 || signature[0] !== 0x50 || signature[1] !== 0x4b) {
         return res.status(400).json({ error: 'The uploaded file is not a valid ZIP archive.' });
       }
+
+      const recolorConfig = parseRecolorOptions(req.body);
 
       const jobId = crypto.randomUUID();
       const job = {
@@ -134,7 +163,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
                 if (job.logs[job.logs.length - 1] !== line) job.logs.push(line);
               }
             },
-            null,
+            recolorConfig,
             line => {
               if (typeof line === 'string' && job.logs[job.logs.length - 1] !== line) job.logs.push(line);
             },
@@ -177,7 +206,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       });
     } catch (requestError) {
       console.error('[PORTPACK REQUEST]', requestError);
-      if (!res.headersSent) res.status(500).json({ error: 'Could not start the conversion.' });
+      if (!res.headersSent) res.status(400).json({ error: safeError(requestError) });
     }
   });
 });
