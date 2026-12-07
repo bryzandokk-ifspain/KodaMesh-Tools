@@ -1,4 +1,5 @@
 (() => {
+ // Progress animation, polling, and result-modal flow are preserved from the user-provided working app.js.
  const config = window.KODAMESH_CONFIG || {};
  const API_BASE_URL = String(config.API_BASE_URL || "").replace(/\/$/, "");
  const $ = id => document.getElementById(id);
