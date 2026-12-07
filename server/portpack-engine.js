@@ -1661,10 +1661,11 @@ async function processPackFromDownload(
                 skyBuffer
             );
 
-            if (recolorHex) {
-                await hueShiftPngFile(
+            const skyRecolorCfg = normalizeRecolorConfig(recolorHex);
+            if (skyRecolorCfg) {
+                await applyRecolorToPngFile(
                     skySourcePath,
-                    recolorHex
+                    skyRecolorCfg
                 );
             }
 
@@ -2246,10 +2247,11 @@ async function processPackFromDownload(
         // ====================================================
 
         if (typeof interaction?.log === 'function' && skyJsonString) interaction.log('> KodaMesh generated the Sky JSON');
+        const finalRecolorCfg = normalizeRecolorConfig(recolorHex);
         await updateProgress(
             interaction,
             99,
-            recolorHex ? `Finalizing recolored pack #${recolorHex}` : 'Finalizing PortPack results'
+            finalRecolorCfg ? `Finalizing recolored pack #${finalRecolorCfg.hex}` : 'Finalizing PortPack results'
         );
 
 
@@ -2703,11 +2705,126 @@ function buildFinalPack(
 // SEND EVERYTHING IN ONE MESSAGE
 // ============================================================
 
-function hexToHue(hex) {
-    const value = String(hex).replace(/^#/, '');
-    if (!/^[0-9a-fA-F]{6}$/.test(value)) {
-        throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
+
+function normalizeRecolorConfig(recolorInput) {
+    if (!recolorInput) return null;
+    if (typeof recolorInput === 'string') {
+        const cleaned = recolorInput.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
+        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
+        return { hex: hex6, mode: 'tint', items: null };
     }
+    if (typeof recolorInput === 'object' && recolorInput.hex !== undefined) {
+        const cleaned = String(recolorInput.hex).replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
+        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
+        return {
+            hex: hex6,
+            mode: String(recolorInput.mode || '').toLowerCase() === 'accent_shift' ? 'accent_shift' : 'tint',
+            items: Array.isArray(recolorInput.items) ? new Set(recolorInput.items.map(String)) : null
+        };
+    }
+    return null;
+}
+
+async function applyRecolorToPngFile(filePath, recolorCfg) {
+    if (!recolorCfg) return;
+    const { hue } = hexToHue(recolorCfg.hex);
+    const [tr, tg, tb] = hsvToRgb(hue, 1, 1);
+
+    const decoded = await sharp(filePath)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+
+    const data = decoded.data;
+    let sumSat = 0;
+    let countSat = 0;
+    if (recolorCfg.mode === 'accent_shift') {
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) continue;
+            const r = data[i] / 255;
+            const g = data[i + 1] / 255;
+            const b = data[i + 2] / 255;
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const sat = max === 0 ? 0 : (max - min) / max;
+            sumSat += sat;
+            countSat++;
+        }
+    }
+    const avgSat = countSat > 0 ? sumSat / countSat : 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3];
+        if (alpha === 0) continue;
+
+        const r = data[i] / 255;
+        const g = data[i + 1] / 255;
+        const b = data[i + 2] / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const delta = max - min;
+        const sat = max === 0 ? 0 : delta / max;
+        const val = max;
+
+        if (recolorCfg.mode === 'accent_shift') {
+            const accentFactor = sat > 0.18
+                ? Math.min(1, ((sat - 0.12) / Math.max(0.25, 1 - avgSat * 0.4)))
+                : 0;
+            if (accentFactor > 0) {
+                const [hr, hg, hb] = hsvToRgb(hue, Math.max(sat, 0.55), val);
+                data[i] = Math.round(data[i] * (1 - accentFactor) + hr * accentFactor);
+                data[i + 1] = Math.round(data[i + 1] * (1 - accentFactor) + hg * accentFactor);
+                data[i + 2] = Math.round(data[i + 2] * (1 - accentFactor) + hb * accentFactor);
+            }
+        } else {
+            if (sat > 0.02 || val > 0.08) {
+                const effectiveSat = sat > 0.04 ? Math.max(sat, 0.65) : 0.45;
+                const [hr, hg, hb] = hsvToRgb(hue, effectiveSat, Math.max(val, 0.25));
+                const blend = 0.72;
+                data[i] = Math.round(data[i] * (1 - blend) + hr * blend);
+                data[i + 1] = Math.round(data[i + 1] * (1 - blend) + hg * blend);
+                data[i + 2] = Math.round(data[i + 2] * (1 - blend) + hb * blend);
+            } else {
+                data[i] = Math.round(data[i] * 0.4 + tr * 0.6);
+                data[i + 1] = Math.round(data[i + 1] * 0.4 + tg * 0.6);
+                data[i + 2] = Math.round(data[i + 2] * 0.4 + tb * 0.6);
+            }
+        }
+    }
+
+    const outputPath = `${filePath}.recolor.tmp.png`;
+    await sharp(data, {
+        raw: {
+            width: decoded.info.width,
+            height: decoded.info.height,
+            channels: 4
+        }
+    }).png().toFile(outputPath);
+
+    fs.renameSync(outputPath, filePath);
+}
+
+function extractValidSixHex(input) {
+    const raw = (input && typeof input === 'object' && input.hex !== undefined)
+        ? String(input.hex)
+        : String(input ?? '');
+    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    if (cleaned.length === 3) {
+        return cleaned.split('').map(c => c + c).join('');
+    }
+    if (cleaned.length === 8) {
+        return cleaned.slice(0, 6);
+    }
+    if (cleaned.length === 6) {
+        return cleaned;
+    }
+    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
+}
+
+function hexToHue(hex) {
+    const value = extractValidSixHex(hex);
 
     const r = parseInt(value.slice(0, 2), 16) / 255;
     const g = parseInt(value.slice(2, 4), 16) / 255;
@@ -2747,108 +2864,6 @@ function hsvToRgb(h, s, v) {
         Math.round((gg + m) * 255),
         Math.round((bb + m) * 255)
     ];
-}
-
-
-function normalizeRecolorConfig(recolorInput) {
-    if (!recolorInput) return null;
-    if (typeof recolorInput === 'string') {
-        const clean = recolorInput.replace(/^#/, '').trim();
-        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-        return { hex: clean.toUpperCase(), mode: 'tint', items: null };
-    }
-    if (typeof recolorInput === 'object' && recolorInput.hex) {
-        const clean = String(recolorInput.hex).replace(/^#/, '').trim();
-        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-        return {
-            hex: clean.toUpperCase(),
-            mode: recolorInput.mode === 'accent_shift' ? 'accent_shift' : 'tint',
-            items: Array.isArray(recolorInput.items) ? new Set(recolorInput.items.map(String)) : null
-        };
-    }
-    return null;
-}
-
-async function applyRecolorToPngFile(filePath, recolorCfg) {
-    if (!recolorCfg) return;
-    const { hue } = hexToHue(recolorCfg.hex);
-    const [tr, tg, tb] = hsvToRgb(hue, 1, 1);
-
-    const decoded = await sharp(filePath)
-        .ensureAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-
-    const data = decoded.data;
-    // Compute average saturation when using accent_shift so dominant/accent pixels shift more
-    let sumSat = 0;
-    let countSat = 0;
-    if (recolorCfg.mode === 'accent_shift') {
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] === 0) continue;
-            const r = data[i] / 255;
-            const g = data[i + 1] / 255;
-            const b = data[i + 2] / 255;
-            const max = Math.max(r, g, b);
-            const min = Math.min(r, g, b);
-            const sat = max === 0 ? 0 : (max - min) / max;
-            sumSat += sat;
-            countSat++;
-        }
-    }
-    const avgSat = countSat > 0 ? sumSat / countSat : 0;
-
-    for (let i = 0; i < data.length; i += 4) {
-        const alpha = data[i + 3];
-        if (alpha === 0) continue;
-
-        const r = data[i] / 255;
-        const g = data[i + 1] / 255;
-        const b = data[i + 2] / 255;
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const delta = max - min;
-        const sat = max === 0 ? 0 : delta / max;
-        const val = max;
-
-        if (recolorCfg.mode === 'accent_shift') {
-            // Shift hue primarily on saturated accent pixels while preserving low-saturation base/shading
-            const accentFactor = sat > 0.18
-                ? Math.min(1, ((sat - 0.12) / Math.max(0.25, 1 - avgSat * 0.4)))
-                : 0;
-            if (accentFactor > 0) {
-                const [hr, hg, hb] = hsvToRgb(hue, Math.max(sat, 0.55), val);
-                data[i] = Math.round(data[i] * (1 - accentFactor) + hr * accentFactor);
-                data[i + 1] = Math.round(data[i + 1] * (1 - accentFactor) + hg * accentFactor);
-                data[i + 2] = Math.round(data[i + 2] * (1 - accentFactor) + hb * accentFactor);
-            }
-        } else {
-            // Tint mode: blend target hue/tone across colored pixels preserving luminance shading
-            if (sat > 0.02 || val > 0.08) {
-                const effectiveSat = sat > 0.04 ? Math.max(sat, 0.65) : 0.45;
-                const [hr, hg, hb] = hsvToRgb(hue, effectiveSat, Math.max(val, 0.25));
-                const blend = 0.72;
-                data[i] = Math.round(data[i] * (1 - blend) + hr * blend);
-                data[i + 1] = Math.round(data[i + 1] * (1 - blend) + hg * blend);
-                data[i + 2] = Math.round(data[i + 2] * (1 - blend) + hb * blend);
-            } else {
-                data[i] = Math.round(data[i] * 0.4 + tr * 0.6);
-                data[i + 1] = Math.round(data[i + 1] * 0.4 + tg * 0.6);
-                data[i + 2] = Math.round(data[i + 2] * 0.4 + tb * 0.6);
-            }
-        }
-    }
-
-    const outputPath = `${filePath}.recolor.tmp.png`;
-    await sharp(data, {
-        raw: {
-            width: decoded.info.width,
-            height: decoded.info.height,
-            channels: 4
-        }
-    }).png().toFile(outputPath);
-
-    fs.renameSync(outputPath, filePath);
 }
 
 async function hueShiftPngFile(filePath, hex) {
