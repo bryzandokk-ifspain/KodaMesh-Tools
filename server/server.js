@@ -72,9 +72,13 @@ const upload = multer({
 });
 
 function parseRecolorOptions(body) {
-  const rawHex = String(body?.recolorHex || '').replace(/^#/, '').trim();
-  if (!rawHex) return null;
-  if (!/^[0-9a-fA-F]{6}$/.test(rawHex)) {
+  const rawInput = String(body?.recolorHex || '').trim();
+  if (!rawInput) return null;
+  const cleaned = rawInput.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+  const hex6 = cleaned.length === 3
+    ? cleaned.split('').map(c => c + c).join('')
+    : cleaned.slice(0, 6);
+  if (!/^[0-9A-F]{6}$/.test(hex6)) {
     throw new Error('Invalid HEX color. Use a 6-digit hex code like FF0000.');
   }
   const mode = String(body?.recolorMode || 'tint').toLowerCase() === 'accent_shift'
@@ -92,7 +96,7 @@ function parseRecolorOptions(body) {
   }
 
   return {
-    hex: rawHex.toUpperCase(),
+    hex: hex6,
     mode,
     items
   };
