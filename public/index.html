@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#7c3aed">
   <meta name="description" content="KodaMesh PortPack">
-  <title>KodaMesh — PortPack</title>
-  <link rel="preload" href="assets/fonts/Panton-BlackCaps.otf" as="font" type="font/otf" crossorigin>
+  <title>KodaMesh — Tools</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
   <link rel="preload" href="assets/fonts/MinecraftBold-nMK1.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=portpack-terminal-2">
+  <link rel="stylesheet" href="css/style.css?v=sky-main-json-1">
 </head>
 <body>
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
   <header class="topbar">
     <a class="wordmark" href="#" aria-label="KodaMesh home">
-      <span class="wordmark-mark">K</span>
-      <span>KodaMesh</span>
     </a>
     <nav class="navigation" aria-label="Main navigation">
       <button class="nav-button active" type="button" data-page="home">Home</button>
@@ -24,7 +24,7 @@
       <button class="nav-button locked" type="button" disabled aria-disabled="true" title="Coming soon">Overlay <span class="lock-mark"></span></button>
       <button class="nav-button locked" type="button" disabled aria-disabled="true" title="Coming soon">Studio <span class="lock-mark"></span></button>
     </nav>
-    <div class="topbar-right"><span class="status-dot"></span><span>PORTPACK</span></div>
+    <div class="topbar-right">
   </header>
 
   <main class="layout">
@@ -33,24 +33,23 @@
         <img src="assets/kodamesh-logo.webp" alt="KodaMesh crystal logo">
       </div>
       <div class="brand-copy">
-        <p class="eyebrow">BRIDGE DUELS TOOLKIT</p>
-        <h1>PortPack<span>.</span></h1>
-        <p class="brand-description">Turn your resource pack into a Bridge Duels-ready format.</p>
+        <p class="eyebrow">BRIDGEDUELS</p>
+        <h1>KodaMesh<span></span></h1>
+        <p class="brand-description">From a TexturePack [.zip] to a BridgeDuels TexturePack</p>
       </div>
       <div class="brand-foot">
         <span class="mini-line"></span>
-        <span>BUILT FOR CREATORS</span>
+        <span>@bryzandokkk</span>
       </div>
     </aside>
 
     <section class="workspace" aria-labelledby="workspace-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">WORKSPACE / 01</p>
-          <h2 id="workspace-title">Import pack</h2>
-          <p class="section-subtitle">Drop a resource pack here or browse your files.</p>
+          <p class="eyebrow">Home / 01</p>
+          <p class="section-subtitle">Drop a texturepack here or browse your file</p>
         </div>
-        <div class="format-pill"><span class="format-dot"></span> ZIP RESOURCE PACK</div>
+        <div></span></div>
       </div>
 
       <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a ZIP resource pack">
@@ -64,7 +63,6 @@
         <h3 id="drop-title">Drop your pack here</h3>
         <p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
         <button class="browse-button" id="browse-button" type="button">Browse files</button>
-        <p class="drop-footnote">Your file is selected locally in this browser.</p>
       </div>
 
       <div class="file-card hidden" id="file-card">
@@ -77,21 +75,20 @@
       </div>
 
       <div class="action-row">
-        <div class="privacy-note"><span class="shield-mark"></span><span>Roblox credentials stay on the server.</span></div>
+        <div class="privacy-note"></div>
         <button class="primary-button" id="port-button" type="button" disabled>
-          <span>Port pack</span><span class="button-arrow">↗</span>
+          <span>UPLOAD</span><span class="button-arrow">↗</span>
         </button>
       </div>
 
       <div class="notice hidden" id="notice" role="status" aria-live="polite"></div>
 
       <section class="terminal-panel hidden" id="terminal-panel" aria-live="polite">
-        <div class="terminal-heading"><div><p class="eyebrow">PORTPACK / LIVE</p><h2>Conversion terminal</h2></div><span class="terminal-state" id="terminal-state">INITIALIZING</span></div>
+        <div class="terminal-heading"><div><p class="eyebrow">PORTPACK / LIVE</p><h2>Terminal</h2></div><span class="terminal-state" id="terminal-state">INITIALIZING</span></div>
         <div class="terminal-progress-label"><span id="progress-label">1%</span><span id="progress-status">Preparing upload</span></div>
         <div class="terminal-progress-track" role="progressbar" aria-label="PortPack progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track"><div class="terminal-progress-fill" id="progress-fill"></div></div>
         <div class="terminal-output" id="terminal-output" role="log" aria-live="polite"></div>
       </section>
-      <footer class="workspace-footer"><span>KODAMESH PORTPACK</span><span>HOME / IMPORT</span></footer>
     </section>
   </main>
   <div class="sky-overlay hidden" id="sky-modal" role="dialog" aria-modal="true" aria-labelledby="sky-modal-title">
@@ -99,21 +96,20 @@
       <div class="sky-modal-heading">
         <p class="eyebrow">PORTPACK / SKY SELECTION</p>
         <h2 id="sky-modal-title">Choose your sky<span>.</span></h2>
-        <p>KodaMesh found these sky textures in your resource pack. Select one to continue.</p>
+        <p></p>
       </div>
       <div class="sky-options" id="sky-options"></div>
-      <p class="sky-modal-note">The selected sky will be split into six faces and uploaded to Roblox.</p>
+      <p class="sky-modal-note"></p>
     </section>
   </div>
   <div class="results-overlay hidden" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><section class="results-modal">
     <button class="modal-close" id="close-results" type="button" aria-label="Close results">×</button>
-    <div class="modal-heading"><p class="eyebrow">PORTPACK / COMPLETE</p><h2 id="modal-title">Your pack is ready<span>.</span></h2><p>Copy the generated JSON payloads below.</p></div>
+    <div class="modal-heading"><p class="eyebrow">PORTPACK / COMPLETE</p><h2 id="modal-title">Your pack is ready<span>.</span></h2><p>Copy your generated compressed Main JSON below. The selected sky is already included.</p></div>
     <div class="modal-result-grid">
-      <article class="modal-result-card"><div class="modal-card-top"><span class="result-type">01 / MAIN JSON</span><span class="result-status">COMPRESSED</span></div><h3>Main JSON</h3><p class="result-description">Compressed Bridge Duels payload.</p><textarea class="modal-json-output" id="main-output" spellcheck="false" readonly></textarea><button class="copy-button" id="copy-main" type="button">Copy Main JSON</button></article>
-      <article class="modal-result-card"><div class="modal-card-top"><span class="result-type">02 / SKY JSON</span><span class="result-status" id="sky-state">READY</span></div><h3>Sky JSON</h3><p class="result-description">Sky overlay face mappings.</p><textarea class="modal-json-output" id="sky-output" spellcheck="false" readonly></textarea><button class="copy-button" id="copy-sky" type="button">Copy Sky JSON</button></article>
+      <article class="modal-result-card"><div class="modal-card-top"><span class="result-type">01 / MAIN JSON</span><span class="result-status">COMPRESSED</span></div><h3>Main JSON</h3><p class="result-description">Compressed Bridge Duels payload, including the selected sky overlay IDs.</p><textarea class="modal-json-output" id="main-output" spellcheck="false" readonly></textarea><button class="copy-button" id="copy-main" type="button">Copy Main JSON</button></article>
     </div><p class="modal-footer-note">Closing this window resets the workspace for your next pack.</p>
   </section></div>
   <script src="js/config.js"></script>
-  <script src="js/app.js?v=portpack-terminal-3"></script>
+  <script src="js/app.js?v=sky-main-json-1"></script>
 </body>
 </html>
