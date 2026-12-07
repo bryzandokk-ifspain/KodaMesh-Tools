@@ -1075,26 +1075,30 @@ async function processPackFromDownload(
         }
 
 
-        const recolorCfg = normalizeRecolorConfig(recolorHex);
-        if (recolorCfg) {
-            const targetItems = recolorCfg.items
-                ? availableItemImages.filter(imageName => recolorCfg.items.has(imageName))
-                : availableItemImages;
-
+        // Recolor object/item textures only. Wool/block textures are intentionally
+        // left untouched so their existing JSON mappings remain exactly as generated.
+        if (recolorHex) {
             await updateProgress(
                 interaction,
                 11,
-                `Applying ${recolorCfg.mode === 'accent_shift' ? 'Accent shift' : 'Tint'} (#${recolorCfg.hex}) to ${targetItems.length} item(s)...`
+                `Applying Hue Shift to item textures (#${recolorHex})...`
             );
 
-            await Promise.all(
-                targetItems.map(imageName =>
-                    applyRecolorToPngFile(
-                        path.join(imagesDir, imageName),
-                        recolorCfg
+            const recolorCfg = normalizeRecolorConfig(recolorHex);
+            if (recolorCfg) {
+                const targetItems = recolorCfg.items
+                    ? availableItemImages.filter(imageName => recolorCfg.items.has(imageName))
+                    : availableItemImages;
+
+                await Promise.all(
+                    targetItems.map(imageName =>
+                        applyRecolorToPngFile(
+                            path.join(imagesDir, imageName),
+                            recolorCfg
+                        )
                     )
-                )
-            );
+                );
+            }
         }
 
 
@@ -1662,7 +1666,8 @@ async function processPackFromDownload(
             );
 
             const skyRecolorCfg = normalizeRecolorConfig(recolorHex);
-            if (skyRecolorCfg) {
+            const shouldRecolorSky = Boolean(skyRecolorCfg) && (!skyRecolorCfg.items || skyRecolorCfg.items.has('sky'));
+            if (shouldRecolorSky) {
                 await applyRecolorToPngFile(
                     skySourcePath,
                     skyRecolorCfg
@@ -2102,10 +2107,13 @@ async function processPackFromDownload(
 
 
         const finalPack =
-            buildFinalPack(
-                generatedAssets,
-                woolAssets,
-                selectedResources
+            embedSkyIntoPack(
+                buildFinalPack(
+                    generatedAssets,
+                    woolAssets,
+                    selectedResources
+                ),
+                skyAssets
             );
 
 
@@ -2247,11 +2255,10 @@ async function processPackFromDownload(
         // ====================================================
 
         if (typeof interaction?.log === 'function' && skyJsonString) interaction.log('> KodaMesh generated the Sky JSON');
-        const finalRecolorCfg = normalizeRecolorConfig(recolorHex);
         await updateProgress(
             interaction,
             99,
-            finalRecolorCfg ? `Finalizing recolored pack #${finalRecolorCfg.hex}` : 'Finalizing PortPack results'
+            recolorHex ? `Finalizing recolored pack #${recolorHex}` : 'Finalizing PortPack results'
         );
 
 
@@ -2706,6 +2713,78 @@ function buildFinalPack(
 // ============================================================
 
 
+function embedSkyIntoPack(packObj, skyAssets) {
+    if (!packObj || typeof packObj !== 'object' || !skyAssets) return packObj;
+    const skyFields = ['SkyBottom', 'SkyTop', 'SkyLeft', 'SkyBack', 'SkyRight', 'SkyFront'];
+    for (const field of skyFields) {
+        if (skyAssets[field]) {
+            packObj[field] = String(skyAssets[field]);
+        }
+    }
+    return packObj;
+}
+
+function extractValidSixHex(input) {
+    const raw = (input && typeof input === 'object' && input.hex !== undefined)
+        ? String(input.hex)
+        : String(input ?? '');
+    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    if (cleaned.length === 3) {
+        return cleaned.split('').map(c => c + c).join('');
+    }
+    if (cleaned.length === 8) {
+        return cleaned.slice(0, 6);
+    }
+    if (cleaned.length === 6) {
+        return cleaned;
+    }
+    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
+}
+
+function hexToHue(hex) {
+    const value = extractValidSixHex(hex);
+
+    const r = parseInt(value.slice(0, 2), 16) / 255;
+    const g = parseInt(value.slice(2, 4), 16) / 255;
+    const b = parseInt(value.slice(4, 6), 16) / 255;
+
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    let hue = 0;
+
+    if (delta !== 0) {
+        if (max === r) hue = ((g - b) / delta) % 6;
+        else if (max === g) hue = (b - r) / delta + 2;
+        else hue = (r - g) / delta + 4;
+        hue *= 60;
+        if (hue < 0) hue += 360;
+    }
+
+    return { hue, normalized: value.toUpperCase() };
+}
+
+function hsvToRgb(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    const m = v - c;
+    let rr = 0, gg = 0, bb = 0;
+
+    if (h < 60) [rr, gg, bb] = [c, x, 0];
+    else if (h < 120) [rr, gg, bb] = [x, c, 0];
+    else if (h < 180) [rr, gg, bb] = [0, c, x];
+    else if (h < 240) [rr, gg, bb] = [0, x, c];
+    else if (h < 300) [rr, gg, bb] = [x, 0, c];
+    else [rr, gg, bb] = [c, 0, x];
+
+    return [
+        Math.round((rr + m) * 255),
+        Math.round((gg + m) * 255),
+        Math.round((bb + m) * 255)
+    ];
+}
+
+
 function normalizeRecolorConfig(recolorInput) {
     if (!recolorInput) return null;
     if (typeof recolorInput === 'string') {
@@ -2804,66 +2883,6 @@ async function applyRecolorToPngFile(filePath, recolorCfg) {
     }).png().toFile(outputPath);
 
     fs.renameSync(outputPath, filePath);
-}
-
-function extractValidSixHex(input) {
-    const raw = (input && typeof input === 'object' && input.hex !== undefined)
-        ? String(input.hex)
-        : String(input ?? '');
-    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-    if (cleaned.length === 3) {
-        return cleaned.split('').map(c => c + c).join('');
-    }
-    if (cleaned.length === 8) {
-        return cleaned.slice(0, 6);
-    }
-    if (cleaned.length === 6) {
-        return cleaned;
-    }
-    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
-}
-
-function hexToHue(hex) {
-    const value = extractValidSixHex(hex);
-
-    const r = parseInt(value.slice(0, 2), 16) / 255;
-    const g = parseInt(value.slice(2, 4), 16) / 255;
-    const b = parseInt(value.slice(4, 6), 16) / 255;
-
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const delta = max - min;
-    let hue = 0;
-
-    if (delta !== 0) {
-        if (max === r) hue = ((g - b) / delta) % 6;
-        else if (max === g) hue = (b - r) / delta + 2;
-        else hue = (r - g) / delta + 4;
-        hue *= 60;
-        if (hue < 0) hue += 360;
-    }
-
-    return { hue, normalized: value.toUpperCase() };
-}
-
-function hsvToRgb(h, s, v) {
-    const c = v * s;
-    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
-    const m = v - c;
-    let rr = 0, gg = 0, bb = 0;
-
-    if (h < 60) [rr, gg, bb] = [c, x, 0];
-    else if (h < 120) [rr, gg, bb] = [x, c, 0];
-    else if (h < 180) [rr, gg, bb] = [0, c, x];
-    else if (h < 240) [rr, gg, bb] = [0, x, c];
-    else if (h < 300) [rr, gg, bb] = [x, 0, c];
-    else [rr, gg, bb] = [c, 0, x];
-
-    return [
-        Math.round((rr + m) * 255),
-        Math.round((gg + m) * 255),
-        Math.round((bb + m) * 255)
-    ];
 }
 
 async function hueShiftPngFile(filePath, hex) {
