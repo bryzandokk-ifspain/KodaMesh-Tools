@@ -22,10 +22,7 @@
  const modal = $("results-modal");
  const closeResults = $("close-results");
  const mainOutput = $("main-output");
- const skyOutput = $("sky-output");
- const skyState = $("sky-state");
  const copyMain = $("copy-main");
- const copySky = $("copy-sky");
  const skyModal = $("sky-modal");
  const skyOptions = $("sky-options");
 
@@ -156,8 +153,6 @@
   if (progressStatus) progressStatus.textContent = "Preparing upload";
   seenLogs = 0;
   if (mainOutput) mainOutput.value = "";
-  if (skyOutput) skyOutput.value = "";
-  if (skyState) skyState.textContent = "READY";
   if (modal) {
    modal.classList.add("hidden");
    modal.style.display = "";
@@ -209,11 +204,7 @@
  function extractOutputs(payload) {
   const res = payload?.result && typeof payload.result === "object" ? payload.result : (payload || {});
   const rawMain = res.compressedJson ?? res.mainJson ?? res.main ?? res.jsonMain ?? res.json ?? payload?.compressedJson ?? "";
-  const rawSky = res.skyJsonString ?? res.skyJson ?? res.sky ?? res.jsonSky ?? payload?.skyJsonString ?? "";
-  return {
-   mainText: formatJsonValue(rawMain),
-   skyText: formatJsonValue(rawSky)
-  };
+  return { mainText: formatJsonValue(rawMain) };
  }
 
  function openResultsModal(payload) {
@@ -221,23 +212,13 @@
   resultsShown = true;
   forceCompleteProgress();
 
-  const { mainText, skyText } = extractOutputs(payload);
+  const { mainText } = extractOutputs(payload);
 
   if (mainOutput) {
    mainOutput.value = mainText || "{}";
   }
   if (copyMain) {
    copyMain.disabled = !mainText;
-  }
-
-  if (!skyText) {
-   if (skyOutput) skyOutput.value = "No compatible six-face sky was found in this pack.";
-   if (skyState) skyState.textContent = "NOT FOUND";
-   if (copySky) copySky.disabled = true;
-  } else {
-   if (skyOutput) skyOutput.value = skyText;
-   if (skyState) skyState.textContent = "READY";
-   if (copySky) copySky.disabled = false;
   }
 
   if (!mainText) {
@@ -420,10 +401,6 @@
   copyText(mainOutput.value, copyMain, "Copy Main JSON");
  });
 
- copySky?.addEventListener("click", () => {
-  if (!skyOutput?.value || skyOutput.value.startsWith("No compatible")) return;
-  copyText(skyOutput.value, copySky, "Copy Sky JSON");
- });
 
  if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
   noticeText("Site setup required: add your backend URL in js/config.js.", true);
