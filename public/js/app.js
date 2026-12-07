@@ -27,15 +27,14 @@
   "wood_axe.png",
   "shears.png",
   "potion_bottle_empty.png",
-  "fireball.png"
+  "fireball.png",
+  "Skys"
  ];
 
- // Navigation & Page elements
  const navButtons = Array.from(document.querySelectorAll(".nav-button[data-page]"));
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
 
- // Shared modals
  const modal = $("results-modal");
  const closeResults = $("close-results");
  const mainOutput = $("main-output");
@@ -46,7 +45,6 @@
  const skyModal = $("sky-modal");
  const skyOptions = $("sky-options");
 
- // Home elements
  const input = $("file-input");
  const zone = $("dropzone");
  const browse = $("browse-button");
@@ -64,7 +62,6 @@
  const progressTrack = $("progress-track");
  const progressFill = $("progress-fill");
 
- // Recolor elements
  const rInput = $("recolor-file-input");
  const rZone = $("recolor-dropzone");
  const rBrowse = $("recolor-browse-button");
@@ -377,8 +374,8 @@
   }
 
   if (!skyText) {
-   if (skyOutput) skyOutput.value = "No compatible six-face sky was found in this pack.";
-   if (skyState) skyState.textContent = "NOT FOUND";
+   if (skyOutput) skyOutput.value = "Sky is already embedded inside Main JSON (base64 zstd).";
+   if (skyState) skyState.textContent = "EMBEDDED";
    if (copySky) copySky.disabled = true;
   } else {
    if (skyOutput) skyOutput.value = skyText;
@@ -459,8 +456,20 @@
  }
 
  async function poll(id) {
+  let notFoundRetries = 0;
   while (true) {
-   const d = await read(await fetch(api("/api/jobs/" + encodeURIComponent(id))));
+   let d;
+   try {
+    d = await read(await fetch(api("/api/jobs/" + encodeURIComponent(id))));
+    notFoundRetries = 0;
+   } catch (err) {
+    if (err.status === 404 && notFoundRetries < 8) {
+     notFoundRetries++;
+     await sleep(900);
+     continue;
+    }
+    throw err;
+   }
    const sawFinishLog = renderLogs(d.logs);
 
    if (d.status === "awaiting_sky_selection") {
@@ -609,7 +618,6 @@
   }
  }
 
- // Nav switching
  for (const btn of navButtons) {
   btn.addEventListener("click", () => {
    if (btn.disabled || activeJob) return;
@@ -617,7 +625,6 @@
   });
  }
 
- // Home events
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
  zone?.addEventListener("keydown", e => {
@@ -630,7 +637,6 @@
  zone?.addEventListener("drop", e => setFileForMode(e.dataTransfer?.files?.[0], "home"));
  port?.addEventListener("click", () => executeJob(selectedFile));
 
- // Recolor events
  rBrowse?.addEventListener("click", e => { e.stopPropagation(); rInput?.click(); });
  rZone?.addEventListener("click", () => rInput?.click());
  rZone?.addEventListener("keydown", e => {
@@ -695,7 +701,6 @@
   });
  });
 
- // Modal events
  closeResults?.addEventListener("click", () => reset(currentPage));
  modal?.addEventListener("click", e => { if (e.target === modal) reset(currentPage); });
  document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) reset(currentPage); });
