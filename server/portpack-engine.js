@@ -2101,7 +2101,8 @@ async function processPackFromDownload(
             buildFinalPack(
                 generatedAssets,
                 woolAssets,
-                selectedResources
+                selectedResources,
+                skyAssets
             );
 
 
@@ -2170,79 +2171,19 @@ async function processPackFromDownload(
 
 
         // ====================================================
-        // SKY JSON NORMAL (openai part)
+        // SKY OVERLAY EMBEDDED IN MAIN JSON
         // ====================================================
 
-        let skyJsonString = null;
-
-
-        if (
-            selectedSkyName &&
-            Object.keys(
-                skyAssets
-            ).length === 6
-        ) {
-
-            const skyPack = {
-
-                "SkyBack":
-                    String(
-                        skyAssets.SkyBack
-                    ),
-
-                "SkyRight":
-                    String(
-                        skyAssets.SkyRight
-                    ),
-
-                "SkyLeft":
-                    String(
-                        skyAssets.SkyLeft
-                    ),
-
-                "SkyBottom":
-                    String(
-                        skyAssets.SkyBottom
-                    ),
-
-                "SkyTop":
-                    String(
-                        skyAssets.SkyTop
-                    ),
-
-                "SkyFront":
-                    String(
-                        skyAssets.SkyFront
-                    )
-
-            };
-
-
-            skyJsonString =
-                JSON.stringify(
-                    skyPack,
-                    null,
-                    4
-                );
-
-
-            console.log(
-                '[PORTPACK] Sky JSON WITHOUT compression generated'
-            );
-
-
-            console.log(
-                '[PORTPACK] Sky mapping final:',
-                skyPack
-            );
+        if (selectedSkyName && Object.keys(skyAssets).length === 6) {
+            if (typeof interaction?.log === 'function') {
+                interaction.log('> KodaMesh embedded all six sky texture IDs into the Main JSON');
+            }
         }
 
 
         // ====================================================
         // DONE
         // ====================================================
-
-        if (typeof interaction?.log === 'function' && skyJsonString) interaction.log('> KodaMesh generated the Sky JSON');
         await updateProgress(
             interaction,
             99,
@@ -2253,7 +2194,6 @@ async function processPackFromDownload(
         console.log('[PORTPACK] Completed successfully');
         return {
             compressedJson,
-            skyJsonString,
             selectedSkyName,
             crosshairTextureId,
             itemCount: availableItemImages.length,
@@ -2563,7 +2503,8 @@ async function createTexture(
 function buildFinalPack(
     generatedAssets,
     woolAssets,
-    selectedResources
+    selectedResources,
+    skyAssets = {}
 ) {
 
     const result =
@@ -2650,6 +2591,21 @@ function buildFinalPack(
         }
     }
 
+
+    // ========================================================
+    // SKY OVERLAY
+    // ========================================================
+
+    // Embed all six uploaded sky face IDs directly in the Main JSON.
+    // Keep the default "0" values when a complete sky was not uploaded.
+    const skyFields = Object.values(SKY_MAPPINGS);
+    const hasCompleteSky = skyFields.every(field => Boolean(skyAssets?.[field]));
+
+    if (hasCompleteSky) {
+        for (const field of skyFields) {
+            result[field] = String(skyAssets[field]);
+        }
+    }
 
     // ========================================================
     // WOOL
