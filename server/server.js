@@ -35,11 +35,12 @@ app.use(cors({
 app.use(helmet({
   contentSecurityPolicy: { directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
+    scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+    frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
     styleSrc: ["'self'", "'unsafe-inline'"],
     imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
     fontSrc: ["'self'", 'data:'],
-    connectSrc: ["'self'", 'https:'],
+    connectSrc: ["'self'", 'https:', 'https://challenges.cloudflare.com'],
     objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'none'"]
   } }
 }));
@@ -62,7 +63,7 @@ app.use(express.json({ limit: '8kb' }));
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD, files: 1, fields: 10 },
+  limits: { fileSize: MAX_UPLOAD, files: 1, fields: 12 },
   fileFilter: (_req, file, cb) => {
     if (!String(file.originalname || '').toLowerCase().endsWith('.zip')) {
       return cb(new Error('Only .zip resource packs are accepted.'));
@@ -70,6 +71,31 @@ const upload = multer({
     cb(null, true);
   }
 });
+
+async function verifyTurnstileToken(token, remoteIp) {
+  const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
+  if (!secret) {
+    return true;
+  }
+  if (!token || typeof token !== 'string') {
+    return false;
+  }
+
+  const params = new URLSearchParams();
+  params.set('secret', secret);
+  params.set('response', token);
+  if (remoteIp) params.set('remoteip', remoteIp);
+
+  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString()
+  });
+
+  if (!response.ok) return false;
+  const data = await response.json();
+  return Boolean(data && data.success);
+}
 
 function parseRecolorOptions(body) {
   const rawInput = String(body?.recolorHex || '').trim();
@@ -113,7 +139,7 @@ function safeError(error) {
 app.get('/api/health', (_req, res) => res.json({ success: true, service: 'KodaMesh PortPack API' }));
 
 app.post('/api/portpack', createLimiter, (req, res) => {
-  upload.single('pack')(req, res, error => {
+  upload.single('pack')(req, res, async error => {
     if (error) {
       return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: error.message });
     }
@@ -127,6 +153,12 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       const signature = req.file.buffer.subarray(0, 4);
       if (signature.length < 4 || signature[0] !== 0x50 || signature[1] !== 0x4b) {
         return res.status(400).json({ error: 'The uploaded file is not a valid ZIP archive.' });
+      }
+
+      const turnstileToken = String(req.body?.turnstileToken || '');
+      const captchaValid = await verifyTurnstileToken(turnstileToken, req.ip);
+      if (!captchaValid) {
+        return res.status(403).json({ error: 'Turnstile verification failed. Please complete the check again.' });
       }
 
       const recolorConfig = parseRecolorOptions(req.body);
