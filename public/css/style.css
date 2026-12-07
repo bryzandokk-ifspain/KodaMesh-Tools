@@ -54,3 +54,26 @@ button{color:inherit}
 .sky-option-action{display:block;margin:0 2px;color:var(--blue);font-size:9px;letter-spacing:.1em}
 .sky-modal-note{margin:19px 0 0;color:var(--ink);font-size:10px;opacity:.8}
 @media(max-width:620px){.sky-overlay{padding:12px}.sky-modal{padding:23px 15px 18px;max-height:94vh}.sky-options{grid-template-columns:1fr;gap:11px}.sky-option{display:grid;grid-template-columns:116px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center}.sky-option img{grid-row:span 2;aspect-ratio:3/2}.sky-option-name{margin:0}.sky-option-action{align-self:start}}
+
+
+/* Solid translucent blue controls requested for the navigation and upload actions */
+.nav-button,
+.nav-button:hover:not(:disabled),
+.nav-button.active,
+.browse-button,
+.browse-button:hover,
+.primary-button,
+.primary-button:hover:not(:disabled),
+.upload-symbol {
+  background: #3788fa42 !important;
+  background-image: none !important;
+}
+.nav-button,
+.nav-button.active,
+.browse-button,
+.primary-button {
+  color: var(--ink);
+}
+.upload-symbol {
+  color: var(--white);
+}
