@@ -1,7 +1,6 @@
 (() => {
  const config = window.KODAMESH_CONFIG || {};
  const API_BASE_URL = String(config.API_BASE_URL || "").replace(/\/$/, "");
- const TURNSTILE_SITE_KEY = String(config.TURNSTILE_SITE_KEY || "").trim();
  const $ = id => document.getElementById(id);
 
  const RECOLOR_ITEMS = [
@@ -95,19 +94,12 @@
  const rProgressTrack = $("recolor-progress-track");
  const rProgressFill = $("recolor-progress-fill");
 
- const tsHomeEl = $("turnstile-home");
- const tsRecolorEl = $("turnstile-recolor");
-
  let currentPage = "home";
  let selectedFile = null;
  let recolorFile = null;
  let recolorMode = "tint";
  let recolorHex = "#ffffff";
  const selectedRecolorItems = new Set(RECOLOR_ITEMS);
-
- let turnstileToken = "";
- let tsHomeWidgetId = null;
- let tsRecolorWidgetId = null;
 
  let activeJob = false;
  let modalOpen = false;
@@ -123,58 +115,13 @@
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
-  const captchaReady = !TURNSTILE_SITE_KEY || Boolean(turnstileToken);
   if (port) {
-   port.disabled = !selectedFile || activeJob || modalOpen || !apiReady || !captchaReady;
+   port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
   }
   if (rRunButton) {
-   rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady || !captchaReady;
+   rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
   }
  }
-
- function mountTurnstileWidgets() {
-  if (!TURNSTILE_SITE_KEY || !window.turnstile) return;
-
-  const commonOpts = {
-   sitekey: TURNSTILE_SITE_KEY,
-   callback: token => {
-    turnstileToken = String(token || "");
-    updateButton();
-   },
-   "expired-callback": () => {
-    turnstileToken = "";
-    updateButton();
-   },
-   "error-callback": () => {
-    turnstileToken = "";
-    updateButton();
-   }
-  };
-
-  if (tsHomeEl && tsHomeWidgetId === null) {
-   tsHomeWidgetId = window.turnstile.render(tsHomeEl, commonOpts);
-  }
-  if (tsRecolorEl && tsRecolorWidgetId === null) {
-   tsRecolorWidgetId = window.turnstile.render(tsRecolorEl, commonOpts);
-  }
- }
-
- function resetTurnstileTokens() {
-  turnstileToken = "";
-  if (window.turnstile) {
-   if (tsHomeWidgetId !== null) {
-    try { window.turnstile.reset(tsHomeWidgetId); } catch (_) {}
-   }
-   if (tsRecolorWidgetId !== null) {
-    try { window.turnstile.reset(tsRecolorWidgetId); } catch (_) {}
-   }
-  }
-  updateButton();
- }
-
- window.onTurnstileLoad = () => {
-  mountTurnstileWidgets();
- };
 
  function activeUi() {
   if (currentPage === "recolor") {
@@ -208,7 +155,6 @@
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
   if (recolorLayout) recolorLayout.classList.toggle("hidden", currentPage !== "recolor");
-  mountTurnstileWidgets();
   updateButton();
  }
 
@@ -364,7 +310,6 @@
    modal.style.zIndex = "";
   }
   modalOpen = false;
-  resetTurnstileTokens();
   clearNotice();
   updateButton();
  }
@@ -553,9 +498,6 @@
   if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
    return noticeText("The API address has not been configured in js/config.js.", true);
   }
-  if (TURNSTILE_SITE_KEY && !turnstileToken) {
-   return noticeText("Please complete the Turnstile verification first.", true);
-  }
 
   activeJob = true;
   resultsShown = false;
@@ -579,22 +521,17 @@
   try {
    const form = new FormData();
    form.append("pack", file, file.name);
-   if (turnstileToken) {
-    form.append("turnstileToken", turnstileToken);
-   }
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
     }
    }
    const startData = await read(await fetch(api("/api/portpack"), { method: "POST", body: form }));
-   resetTurnstileTokens();
-   const completedPayload = await poll(startData.jobId);
+    const completedPayload = await poll(startData.jobId);
    openResultsModal(completedPayload);
   } catch (e) {
    stopAnimTimer();
-   resetTurnstileTokens();
-   const { terminalStateEl: stateNow } = activeUi();
+    const { terminalStateEl: stateNow } = activeUi();
    if (stateNow) stateNow.textContent = "FAILED";
    const msg = e.status
     ? "HTTP " + e.status + ": " + e.message
@@ -785,6 +722,5 @@
  if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
   noticeText("Site setup required: add your backend URL in js/config.js.", true);
  }
- mountTurnstileWidgets();
  updateButton();
 })();
