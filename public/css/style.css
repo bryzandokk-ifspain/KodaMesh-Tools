@@ -131,28 +131,28 @@ button{color:inherit}
   min-height:calc(100vh - 100px);
   margin:36px auto 0;
   display:grid;
-  grid-template-columns:minmax(250px,.78fr) minmax(0,1.55fr);
-  gap:clamp(35px,6vw,88px);
+  grid-template-columns:minmax(300px,.9fr) minmax(0,1.45fr);
+  gap:clamp(32px,5vw,76px);
   align-items:start;
 }
 
-/* Panel del logo sin fondo ni borde */
+/* Panel del logo grande sin fondo ni borde */
 .brand-panel{
   position:sticky;
-  top:108px;
-  min-height:560px;
+  top:104px;
+  min-height:540px;
   display:flex;
   flex-direction:column;
-  align-items:flex-start;
-  padding:24px 0 20px;
+  align-items:center;
+  padding:12px 0 20px;
   border:none;
   border-radius:0;
   background:transparent;
 }
 
 .logo-wrap{
-  width:min(250px,90%);
-  margin:0 auto 28px;
+  width:min(360px,100%);
+  margin:8px auto 24px;
 }
 
 .logo-wrap img{
@@ -165,7 +165,7 @@ button{color:inherit}
 
 .eyebrow{
   display:inline-block;
-  margin:0 0 10px;
+  margin:0;
   padding:5px 10px;
   border:1px solid var(--blue);
   border-radius:6px;
@@ -200,11 +200,12 @@ button{color:inherit}
 }
 
 .brand-foot{
+  width:100%;
   display:flex;
   align-items:center;
   gap:10px;
   margin-top:auto;
-  padding-top:36px;
+  padding-top:32px;
   color:var(--muted);
   font-size:9px;
   letter-spacing:.17em;
@@ -221,13 +222,21 @@ button{color:inherit}
   padding:8px 0 35px;
 }
 
+/* Encabezado apilado: subtítulo siempre debajo de Home / 01 */
 .section-heading,.results-heading{
   display:flex;
   flex-direction:column;
   align-items:flex-start;
-  gap:6px;
+  gap:8px;
   padding-bottom:14px;
   border-bottom:2px solid var(--line-soft);
+}
+
+.section-heading>div{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:6px;
 }
 
 .section-heading h2,.results-heading h2{
@@ -239,12 +248,13 @@ button{color:inherit}
 }
 
 .section-subtitle{
-  margin:4px 0 0;
+  margin:2px 0 0;
   padding:6px 12px;
   display:inline-block;
   color:var(--blue-strong);
   background:var(--blue-tint);
   border-left:3px solid var(--blue);
+  border-radius:0 6px 6px 0;
   font-size:12px;
   line-height:1.6;
 }
@@ -366,26 +376,31 @@ button{color:inherit}
 
 .remove-file:hover{border-color:var(--blue);color:var(--blue)}
 
+/* Fila de acción con UPLOAD a ancho completo abajo */
 .action-row{
   display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:16px;
-  margin-top:14px;
+  flex-direction:column;
+  align-items:stretch;
+  gap:12px;
+  margin-top:16px;
 }
 
+.privacy-note:empty{display:none}
 .privacy-note{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:10px;line-height:1.5}
 .shield-mark{width:13px;height:15px;flex:0 0 auto;border:2px solid var(--blue);border-radius:8px 8px 7px 7px}
 
 .primary-button{
-  display:inline-flex;
+  width:100%;
+  display:flex;
   align-items:center;
-  gap:24px;
-  padding:13px 18px 13px 20px;
+  justify-content:center;
+  gap:10px;
+  padding:15px 22px;
   border:2px solid var(--blue-strong);
-  border-radius:10px;
+  border-radius:12px;
   color:var(--white);
   background:var(--blue);
+  font-size:13px;
   cursor:pointer;
   transition:background .15s ease;
 }
@@ -488,8 +503,8 @@ button{color:inherit}
 
 @media(max-width:900px){
   .layout{grid-template-columns:1fr;gap:18px;margin-top:24px}
-  .brand-panel{min-height:auto;position:static;display:grid;grid-template-columns:120px 1fr;align-items:center;gap:18px;padding:0}
-  .logo-wrap{width:120px;margin:0;grid-row:span 2}
+  .brand-panel{min-height:auto;position:static;display:grid;grid-template-columns:150px 1fr;align-items:center;gap:18px;padding:0}
+  .logo-wrap{width:150px;margin:0;grid-row:span 2}
   .brand-copy h1{font-size:42px}
   .brand-description{margin-top:8px}
   .brand-foot{display:none}
@@ -504,17 +519,16 @@ button{color:inherit}
   .navigation{gap:4px}
   .nav-button{padding:7px 8px;font-size:10px}
   .layout{width:calc(100% - 28px);margin-top:22px}
-  .brand-panel{grid-template-columns:88px 1fr;gap:12px}
-  .logo-wrap{width:88px}
+  .brand-panel{grid-template-columns:108px 1fr;gap:12px}
+  .logo-wrap{width:108px}
   .brand-copy h1{font-size:34px}
-  .brand-copy .eyebrow{font-size:8px;margin-bottom:7px}
+  .brand-copy .eyebrow{font-size:8px;margin-bottom:4px}
   .brand-description{font-size:11px;line-height:1.5}
   .section-heading{align-items:flex-start;flex-direction:column;gap:8px}
   .section-heading h2{font-size:30px}
   .dropzone{min-height:275px;margin-top:19px}
   .verification-row{justify-content:center}
   .action-row{align-items:stretch;flex-direction:column}
-  .primary-button{justify-content:space-between}
   .result-grid{grid-template-columns:1fr}
   .results{margin-top:35px}
 }
