@@ -38,10 +38,7 @@
  const modal = $("results-modal");
  const closeResults = $("close-results");
  const mainOutput = $("main-output");
- const skyOutput = $("sky-output");
- const skyState = $("sky-state");
  const copyMain = $("copy-main");
- const copySky = $("copy-sky");
  const skyModal = $("sky-modal");
  const skyOptions = $("sky-options");
 
@@ -299,8 +296,6 @@
   }
 
   if (mainOutput) mainOutput.value = "";
-  if (skyOutput) skyOutput.value = "";
-  if (skyState) skyState.textContent = "READY";
   if (modal) {
    modal.classList.add("hidden");
    modal.style.display = "";
@@ -349,14 +344,10 @@
   return "";
  }
 
- function extractOutputs(payload) {
+ function extractMainOutput(payload) {
   const res = payload?.result && typeof payload.result === "object" ? payload.result : (payload || {});
   const rawMain = res.compressedJson ?? res.mainJson ?? res.main ?? res.jsonMain ?? res.json ?? payload?.compressedJson ?? "";
-  const rawSky = res.skyJsonString ?? res.skyJson ?? res.sky ?? res.jsonSky ?? payload?.skyJsonString ?? "";
-  return {
-   mainText: formatJsonValue(rawMain),
-   skyText: formatJsonValue(rawSky)
-  };
+  return formatJsonValue(rawMain);
  }
 
  function openResultsModal(payload) {
@@ -364,23 +355,13 @@
   resultsShown = true;
   forceCompleteProgress();
 
-  const { mainText, skyText } = extractOutputs(payload);
+  const mainText = extractMainOutput(payload);
 
   if (mainOutput) {
    mainOutput.value = mainText || "{}";
   }
   if (copyMain) {
    copyMain.disabled = !mainText;
-  }
-
-  if (!skyText) {
-   if (skyOutput) skyOutput.value = "Sky is already embedded inside Main JSON (base64 zstd).";
-   if (skyState) skyState.textContent = "EMBEDDED";
-   if (copySky) copySky.disabled = true;
-  } else {
-   if (skyOutput) skyOutput.value = skyText;
-   if (skyState) skyState.textContent = "READY";
-   if (copySky) copySky.disabled = false;
   }
 
   if (!mainText) {
@@ -527,11 +508,11 @@
     }
    }
    const startData = await read(await fetch(api("/api/portpack"), { method: "POST", body: form }));
-    const completedPayload = await poll(startData.jobId);
+   const completedPayload = await poll(startData.jobId);
    openResultsModal(completedPayload);
   } catch (e) {
    stopAnimTimer();
-    const { terminalStateEl: stateNow } = activeUi();
+   const { terminalStateEl: stateNow } = activeUi();
    if (stateNow) stateNow.textContent = "FAILED";
    const msg = e.status
     ? "HTTP " + e.status + ": " + e.message
@@ -708,11 +689,6 @@
  copyMain?.addEventListener("click", () => {
   if (!mainOutput?.value) return;
   copyText(mainOutput.value, copyMain, "Copy Main JSON");
- });
-
- copySky?.addEventListener("click", () => {
-  if (!skyOutput?.value || skyOutput.value.startsWith("No compatible")) return;
-  copyText(skyOutput.value, copySky, "Copy Sky JSON");
  });
 
  renderRecolorItems();
