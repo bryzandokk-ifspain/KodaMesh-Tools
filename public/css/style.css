@@ -4,10 +4,9 @@
 :root{
   --white:#ffffff;
   --surface:#f8fafc;
-  --blue:#2563eb;
-  --blue-strong:#1d4ed8;
-  --blue-tint:#eff6ff;
-  --blue-soft:rgba(37,99,235,.14);
+  --blue:#2378cb;
+  --blue-strong:#1b62a8;
+  --blue-tint:#eef5fc;
   --ink:#0f172a;
   --muted:#334155;
   --line:#cbd5e1;
@@ -31,10 +30,9 @@ body{
 button,input,textarea{font:inherit}
 button{color:inherit}
 
-/* Sin orbes difuminados con degradado */
 .ambient,.ambient-one,.ambient-two{display:none!important}
 
-/* Barra superior sólida en azul con borde definido */
+/* Barra superior sólida #2378cb */
 .topbar{
   position:sticky;
   z-index:5;
@@ -42,7 +40,7 @@ button{color:inherit}
   width:min(1240px,calc(100% - 48px));
   min-height:64px;
   margin:14px auto 0;
-  padding:10px 16px;
+  padding:10px 18px;
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -74,40 +72,40 @@ button{color:inherit}
   background:var(--white);
 }
 
+/* Navegación sin subfondo: solo textos blancos */
 .navigation{
   display:flex;
   align-items:center;
-  gap:6px;
-  padding:4px;
-  border:1px solid rgba(255,255,255,.35);
-  border-radius:11px;
-  background:var(--blue-strong);
+  gap:8px;
+  padding:0;
+  border:none;
+  border-radius:0;
+  background:transparent;
 }
 
 .nav-button{
-  padding:9px 16px;
+  padding:8px 14px;
   border:1px solid transparent;
   border-radius:8px;
   color:var(--white);
   background:transparent;
   font-size:12px;
   cursor:pointer;
-  transition:background .15s ease,border-color .15s ease,color .15s ease;
+  transition:border-color .15s ease,opacity .15s ease;
 }
 
 .nav-button:hover:not(:disabled){
-  background:var(--blue);
-  border-color:var(--white);
+  border-color:rgba(255,255,255,.55);
 }
 
 .nav-button.active{
-  color:var(--blue-strong);
-  background:var(--white);
+  color:var(--white);
+  background:transparent;
   border-color:var(--white);
 }
 
 .nav-button:disabled{
-  opacity:.5;
+  opacity:.55;
   cursor:not-allowed;
 }
 
@@ -138,6 +136,7 @@ button{color:inherit}
   align-items:start;
 }
 
+/* Panel del logo sin fondo ni borde */
 .brand-panel{
   position:sticky;
   top:108px;
@@ -145,14 +144,14 @@ button{color:inherit}
   display:flex;
   flex-direction:column;
   align-items:flex-start;
-  padding:24px 20px;
-  border:1px solid var(--line);
-  border-radius:16px;
-  background:var(--surface);
+  padding:24px 0 20px;
+  border:none;
+  border-radius:0;
+  background:transparent;
 }
 
 .logo-wrap{
-  width:min(240px,90%);
+  width:min(250px,90%);
   margin:0 auto 28px;
 }
 
@@ -164,10 +163,9 @@ button{color:inherit}
 
 .brand-copy{width:100%}
 
-/* Etiqueta azul sólida para destacar textos importantes */
 .eyebrow{
   display:inline-block;
-  margin:0 0 12px;
+  margin:0 0 10px;
   padding:5px 10px;
   border:1px solid var(--blue);
   border-radius:6px;
@@ -225,9 +223,9 @@ button{color:inherit}
 
 .section-heading,.results-heading{
   display:flex;
-  justify-content:space-between;
-  align-items:flex-end;
-  gap:18px;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:6px;
   padding-bottom:14px;
   border-bottom:2px solid var(--line-soft);
 }
@@ -241,7 +239,7 @@ button{color:inherit}
 }
 
 .section-subtitle{
-  margin:10px 0 0;
+  margin:4px 0 0;
   padding:6px 12px;
   display:inline-block;
   color:var(--blue-strong);
@@ -431,7 +429,7 @@ button{color:inherit}
 }
 
 .results{margin-top:48px}
-.results-heading{align-items:center}
+.results-heading{align-items:flex-start}
 .results-heading h2{font-size:28px}
 
 .pending-label{
@@ -490,7 +488,7 @@ button{color:inherit}
 
 @media(max-width:900px){
   .layout{grid-template-columns:1fr;gap:18px;margin-top:24px}
-  .brand-panel{min-height:auto;position:static;display:grid;grid-template-columns:120px 1fr;align-items:center;gap:18px;padding:16px}
+  .brand-panel{min-height:auto;position:static;display:grid;grid-template-columns:120px 1fr;align-items:center;gap:18px;padding:0}
   .logo-wrap{width:120px;margin:0;grid-row:span 2}
   .brand-copy h1{font-size:42px}
   .brand-description{margin-top:8px}
@@ -503,15 +501,15 @@ button{color:inherit}
   .wordmark{font-size:15px;gap:7px}
   .wordmark-mark{width:26px;height:26px}
   .topbar-right{display:none}
-  .navigation{gap:2px}
-  .nav-button{padding:8px 9px;font-size:10px}
+  .navigation{gap:4px}
+  .nav-button{padding:7px 8px;font-size:10px}
   .layout{width:calc(100% - 28px);margin-top:22px}
   .brand-panel{grid-template-columns:88px 1fr;gap:12px}
   .logo-wrap{width:88px}
   .brand-copy h1{font-size:34px}
   .brand-copy .eyebrow{font-size:8px;margin-bottom:7px}
   .brand-description{font-size:11px;line-height:1.5}
-  .section-heading{align-items:flex-start;flex-direction:column;gap:13px}
+  .section-heading{align-items:flex-start;flex-direction:column;gap:8px}
   .section-heading h2{font-size:30px}
   .dropzone{min-height:275px;margin-top:19px}
   .verification-row{justify-content:center}
@@ -525,7 +523,6 @@ button{color:inherit}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
-/* Terminal y modales planos blanco + azul */
 .terminal-panel{
   margin-top:18px;
   padding:18px;
@@ -651,7 +648,6 @@ button{color:inherit}
   .modal-close{top:10px;right:10px}
 }
 
-/* Sky selecter gg */
 .sky-overlay{
   position:fixed;
   z-index:25;
@@ -715,7 +711,6 @@ button{color:inherit}
   .sky-option-action{align-self:start}
 }
 
-/* Recolor full width interface */
 .recolor-layout{width:min(1240px,calc(100% - 64px));min-height:calc(100vh - 100px);margin:36px auto 0;padding-bottom:48px}
 .recolor-workspace{width:100%;padding:8px 0 35px}
 .recolor-dropzone{min-height:260px;margin-top:22px}
@@ -880,7 +875,6 @@ button{color:inherit}
   .recolor-items-grid{grid-template-columns:1fr}
 }
 
-/* Buttons and solid controls ye */
 .nav-button,
 .nav-button:hover:not(:disabled),
 .nav-button.active,
