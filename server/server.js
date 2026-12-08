@@ -35,12 +35,11 @@ app.use(cors({
 app.use(helmet({
   contentSecurityPolicy: { directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
-    frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+    scriptSrc: ["'self'"],
     styleSrc: ["'self'", "'unsafe-inline'"],
     imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
     fontSrc: ["'self'", 'data:'],
-    connectSrc: ["'self'", 'https:', 'https://challenges.cloudflare.com'],
+    connectSrc: ["'self'", 'https:'],
     objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'none'"]
   } }
 }));
@@ -71,31 +70,6 @@ const upload = multer({
     cb(null, true);
   }
 });
-
-async function verifyTurnstileToken(token, remoteIp) {
-  const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secret) {
-    return true;
-  }
-  if (!token || typeof token !== 'string') {
-    return false;
-  }
-
-  const params = new URLSearchParams();
-  params.set('secret', secret);
-  params.set('response', token);
-  if (remoteIp) params.set('remoteip', remoteIp);
-
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString()
-  });
-
-  if (!response.ok) return false;
-  const data = await response.json();
-  return Boolean(data && data.success);
-}
 
 function parseRecolorOptions(body) {
   const rawInput = String(body?.recolorHex || '').trim();
@@ -153,12 +127,6 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       const signature = req.file.buffer.subarray(0, 4);
       if (signature.length < 4 || signature[0] !== 0x50 || signature[1] !== 0x4b) {
         return res.status(400).json({ error: 'The uploaded file is not a valid ZIP archive.' });
-      }
-
-      const turnstileToken = String(req.body?.turnstileToken || '');
-      const captchaValid = await verifyTurnstileToken(turnstileToken, req.ip);
-      if (!captchaValid) {
-        return res.status(403).json({ error: 'Turnstile verification failed. Please complete the check again.' });
       }
 
       const recolorConfig = parseRecolorOptions(req.body);
