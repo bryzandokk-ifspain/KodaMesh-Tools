@@ -34,6 +34,7 @@
  const navButtons = Array.from(document.querySelectorAll(".nav-button[data-page]"));
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
+ const overlayLayout = $("overlay-layout");
 
  const modal = $("results-modal");
  const closeResults = $("close-results");
@@ -91,10 +92,34 @@
  const rProgressTrack = $("recolor-progress-track");
  const rProgressFill = $("recolor-progress-fill");
 
+ const oInput = $("overlay-file-input");
+ const oZone = $("overlay-dropzone");
+ const oBrowse = $("overlay-browse-button");
+ const oCard = $("overlay-file-card");
+ const oName = $("overlay-file-name");
+ const oMeta = $("overlay-file-meta");
+ const oRemove = $("overlay-remove-file");
+ const oModeToggle = $("overlay-mode-toggle");
+ const oModeLabel = $("overlay-mode-label");
+ const oModeChevron = $("overlay-mode-chevron");
+ const oModeMenu = $("overlay-mode-menu");
+ const oModeOptions = Array.from(document.querySelectorAll("[data-overlay-mode]"));
+ const oRunButton = $("overlay-run-button");
+ const oNotice = $("overlay-notice");
+ const oTerminal = $("overlay-terminal-panel");
+ const oTerminalOutput = $("overlay-terminal-output");
+ const oTerminalState = $("overlay-terminal-state");
+ const oProgressLabel = $("overlay-progress-label");
+ const oProgressStatus = $("overlay-progress-status");
+ const oProgressTrack = $("overlay-progress-track");
+ const oProgressFill = $("overlay-progress-fill");
+
  let currentPage = "home";
  let selectedFile = null;
  let recolorFile = null;
+ let overlayFile = null;
  let recolorMode = "tint";
+ let overlayMode = "sky";
  let recolorHex = "#ffffff";
  const selectedRecolorItems = new Set(RECOLOR_ITEMS);
 
@@ -104,6 +129,7 @@
  let target = 0;
  let animTimer = null;
  let seenLogs = 0;
+ let seenPreviews = 0;
  let resultsShown = false;
 
  const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -118,9 +144,24 @@
   if (rRunButton) {
    rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
   }
+  if (oRunButton) {
+   oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
+  }
  }
 
  function activeUi() {
+  if (currentPage === "overlay") {
+   return {
+    noticeEl: oNotice,
+    terminalEl: oTerminal,
+    terminalOutputEl: oTerminalOutput,
+    terminalStateEl: oTerminalState,
+    progressLabelEl: oProgressLabel,
+    progressStatusEl: oProgressStatus,
+    progressTrackEl: oProgressTrack,
+    progressFillEl: oProgressFill
+   };
+  }
   if (currentPage === "recolor") {
    return {
     noticeEl: rNotice,
@@ -146,12 +187,13 @@
  }
 
  function switchPage(page) {
-  currentPage = page === "recolor" ? "recolor" : "home";
+  currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : "home";
   for (const btn of navButtons) {
    btn.classList.toggle("active", btn.dataset.page === currentPage);
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
   if (recolorLayout) recolorLayout.classList.toggle("hidden", currentPage !== "recolor");
+  if (overlayLayout) overlayLayout.classList.toggle("hidden", currentPage !== "overlay");
   updateButton();
  }
 
@@ -178,6 +220,31 @@
   d.className = "terminal-line " + type;
   d.textContent = t;
   terminalOutputEl.appendChild(d);
+  terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
+ }
+
+ function logPreview(skyName, src) {
+  const { terminalOutputEl } = activeUi();
+  if (!terminalOutputEl || !src) return;
+  const wrap = document.createElement("div");
+  wrap.className = "terminal-line";
+  wrap.style.marginTop = "6px";
+
+  const caption = document.createElement("div");
+  caption.textContent = `> Sky preview: ${skyName}`;
+
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = `${skyName} preview`;
+  img.style.display = "block";
+  img.style.maxWidth = "220px";
+  img.style.maxHeight = "140px";
+  img.style.marginTop = "4px";
+  img.style.borderRadius = "8px";
+  img.style.border = "1px solid #cbd5e1";
+
+  wrap.append(caption, img);
+  terminalOutputEl.appendChild(wrap);
   terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
  }
 
@@ -246,7 +313,13 @@
   if (file.size > 100 * 1048576) return noticeText("This file is larger than the 100 MB limit.", true);
   if (!(await isZip(file))) return noticeText("Please choose a valid .zip archive.", true);
 
-  if (targetMode === "recolor") {
+  if (targetMode === "overlay") {
+   overlayFile = file;
+   if (oName) oName.textContent = file.name;
+   if (oMeta) oMeta.textContent = formatSize(file.size) + " · ZIP file selected";
+   if (oCard) oCard.classList.remove("hidden");
+   if (oZone) oZone.classList.add("hidden");
+  } else if (targetMode === "recolor") {
    recolorFile = file;
    if (rName) rName.textContent = file.name;
    if (rMeta) rMeta.textContent = formatSize(file.size) + " · ZIP file selected";
@@ -268,8 +341,21 @@
   shown = 0;
   target = 0;
   seenLogs = 0;
+  seenPreviews = 0;
 
-  if (targetMode === "recolor") {
+  if (targetMode === "overlay") {
+   overlayFile = null;
+   if (oInput) oInput.value = "";
+   if (oCard) oCard.classList.add("hidden");
+   if (oZone) oZone.classList.remove("hidden");
+   if (oTerminal) oTerminal.classList.add("hidden");
+   if (oTerminalOutput) oTerminalOutput.replaceChildren();
+   if (oTerminalState) oTerminalState.textContent = "INITIALIZING";
+   if (oProgressLabel) oProgressLabel.textContent = "1%";
+   if (oProgressStatus) oProgressStatus.textContent = "Preparing upload";
+   if (oProgressFill) oProgressFill.style.width = "0%";
+   if (oProgressTrack) oProgressTrack.setAttribute("aria-valuenow", "0");
+  } else if (targetMode === "recolor") {
    recolorFile = null;
    if (rInput) rInput.value = "";
    if (rCard) rCard.classList.add("hidden");
@@ -338,6 +424,16 @@
   return finishedLogSeen;
  }
 
+ function renderPreviews(previews) {
+  if (!Array.isArray(previews)) return;
+  for (const item of previews.slice(seenPreviews)) {
+   if (item && (item.src || item.dataUrl || item.url)) {
+    logPreview(item.name || "sky.png", item.src || item.dataUrl || item.url);
+   }
+  }
+  seenPreviews = previews.length;
+ }
+
  function formatJsonValue(v) {
   if (typeof v === "string") return v.trim();
   if (v && typeof v === "object") return JSON.stringify(v, null, 2);
@@ -346,7 +442,7 @@
 
  function extractMainOutput(payload) {
   const res = payload?.result && typeof payload.result === "object" ? payload.result : (payload || {});
-  const rawMain = res.compressedJson ?? res.mainJson ?? res.main ?? res.jsonMain ?? res.json ?? payload?.compressedJson ?? "";
+  const rawMain = res.overlayJson ?? res.compressedJson ?? res.mainJson ?? res.main ?? res.jsonMain ?? res.json ?? payload?.compressedJson ?? "";
   return formatJsonValue(rawMain);
  }
 
@@ -365,8 +461,8 @@
   }
 
   if (!mainText) {
-   log("! Warning: Main JSON came back empty from server.", "warning");
-   noticeText("Completed, but Main JSON was empty. Check Render logs.", true);
+   log("! Warning: Output JSON came back empty from server.", "warning");
+   noticeText("Completed, but output JSON was empty. Check server logs.", true);
   }
 
   if (modal) {
@@ -384,6 +480,12 @@
 
  async function chooseSky(jobId, options) {
   if (!Array.isArray(options) || !options.length) throw new Error("No sky options were returned by the server.");
+  for (const [index, option] of options.entries()) {
+   logPreview(
+    option.name || `sky_${index + 1}.png`,
+    option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index)
+   );
+  }
   if (skyOptions) skyOptions.replaceChildren();
   if (skyModal) skyModal.classList.remove("hidden");
 
@@ -397,7 +499,7 @@
     const preview = document.createElement("img");
     preview.alt = option.name + " preview";
     preview.loading = "eager";
-    preview.src = api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    preview.src = option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
     preview.addEventListener("error", () => {
      preview.classList.add("preview-error");
      preview.alt = "Preview unavailable: " + option.name;
@@ -452,6 +554,7 @@
     throw err;
    }
    const sawFinishLog = renderLogs(d.logs);
+   renderPreviews(d.skyPreviews || d.previews);
 
    if (d.status === "awaiting_sky_selection") {
     await chooseSky(id, d.skyOptions || []);
@@ -460,6 +563,7 @@
 
    if (d.status === "completed") {
     renderLogs(d.logs);
+    renderPreviews(d.skyPreviews || d.previews);
     forceCompleteProgress();
     return d;
    }
@@ -483,10 +587,12 @@
   activeJob = true;
   resultsShown = false;
   seenLogs = 0;
+  seenPreviews = 0;
   updateButton();
 
   if (remove) remove.disabled = true;
   if (rRemove) rRemove.disabled = true;
+  if (oRemove) oRemove.disabled = true;
 
   const { terminalEl, terminalOutputEl, terminalStateEl } = activeUi();
   if (terminalEl) terminalEl.classList.remove("hidden");
@@ -525,6 +631,7 @@
    activeJob = false;
    if (remove) remove.disabled = false;
    if (rRemove) rRemove.disabled = false;
+   if (oRemove) oRemove.disabled = false;
    updateButton();
   }
  }
@@ -568,6 +675,19 @@
   if (rModeMenu) rModeMenu.classList.add("hidden");
   if (rModeToggle) rModeToggle.setAttribute("aria-expanded", "false");
   if (rModeChevron) rModeChevron.classList.remove("open");
+ }
+
+ function setOverlayMode(mode) {
+  overlayMode = mode === "blocks" ? "blocks" : "sky";
+  if (oModeLabel) {
+   oModeLabel.textContent = overlayMode === "blocks" ? "Blocks" : "Sky";
+  }
+  for (const opt of oModeOptions) {
+   opt.classList.toggle("selected", opt.dataset.overlayMode === overlayMode);
+  }
+  if (oModeMenu) oModeMenu.classList.add("hidden");
+  if (oModeToggle) oModeToggle.setAttribute("aria-expanded", "false");
+  if (oModeChevron) oModeChevron.classList.remove("open");
  }
 
  function setRecolorColor(hexValue) {
@@ -629,6 +749,17 @@
  ["dragleave", "drop"].forEach(t => rZone?.addEventListener(t, e => { e.preventDefault(); rZone.classList.remove("dragover"); }));
  rZone?.addEventListener("drop", e => setFileForMode(e.dataTransfer?.files?.[0], "recolor"));
 
+ oBrowse?.addEventListener("click", e => { e.stopPropagation(); oInput?.click(); });
+ oZone?.addEventListener("click", () => oInput?.click());
+ oZone?.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oInput?.click(); }
+ });
+ oInput?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "overlay"));
+ oRemove?.addEventListener("click", () => reset("overlay"));
+ ["dragenter", "dragover"].forEach(t => oZone?.addEventListener(t, e => { e.preventDefault(); oZone.classList.add("dragover"); }));
+ ["dragleave", "drop"].forEach(t => oZone?.addEventListener(t, e => { e.preventDefault(); oZone.classList.remove("dragover"); }));
+ oZone?.addEventListener("drop", e => setFileForMode(e.dataTransfer?.files?.[0], "overlay"));
+
  rModeToggle?.addEventListener("click", () => {
   if (!rModeMenu) return;
   const opening = rModeMenu.classList.contains("hidden");
@@ -641,12 +772,31 @@
   opt.addEventListener("click", () => setRecolorMode(opt.dataset.mode));
  }
 
+ oModeToggle?.addEventListener("click", () => {
+  if (!oModeMenu) return;
+  const opening = oModeMenu.classList.contains("hidden");
+  oModeMenu.classList.toggle("hidden", !opening);
+  oModeToggle.setAttribute("aria-expanded", String(opening));
+  oModeChevron?.classList.toggle("open", opening);
+ });
+
+ for (const opt of oModeOptions) {
+  opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
+ }
+
  document.addEventListener("click", e => {
   if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
    if (!rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
     rModeMenu.classList.add("hidden");
     rModeToggle?.setAttribute("aria-expanded", "false");
     rModeChevron?.classList.remove("open");
+   }
+  }
+  if (oModeMenu && !oModeMenu.classList.contains("hidden")) {
+   if (!oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
+    oModeMenu.classList.add("hidden");
+    oModeToggle?.setAttribute("aria-expanded", "false");
+    oModeChevron?.classList.remove("open");
    }
   }
  });
@@ -682,6 +832,13 @@
   });
  });
 
+ oRunButton?.addEventListener("click", () => {
+  if (!overlayFile) return;
+  executeJob(overlayFile, {
+   overlayType: overlayMode
+  });
+ });
+
  closeResults?.addEventListener("click", () => reset(currentPage));
  modal?.addEventListener("click", e => { if (e.target === modal) reset(currentPage); });
  document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) reset(currentPage); });
@@ -693,6 +850,7 @@
 
  renderRecolorItems();
  setRecolorMode("tint");
+ setOverlayMode("sky");
  setRecolorColor("#ffffff");
 
  if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
