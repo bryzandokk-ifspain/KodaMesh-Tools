@@ -71,8 +71,6 @@
         <button class="remove-file" id="remove-file" type="button" aria-label="Remove selected file">×</button>
       </div>
 
-      <div id="turnstile-home" class="turnstile-slot" style="margin-top:14px;"></div>
-
       <div class="action-row">
         <div class="privacy-note"></div>
         <button class="primary-button" id="port-button" type="button" disabled>
@@ -83,9 +81,17 @@
       <div class="notice hidden" id="notice" role="status" aria-live="polite"></div>
 
       <section class="terminal-panel hidden" id="terminal-panel" aria-live="polite">
-        <div class="terminal-heading"><div><p class="eyebrow"></p><h2>Terminal</h2></div><span class="terminal-state" id="terminal-state">INITIALIZING</span></div>
-        <div class="terminal-progress-label"><span id="progress-label">1%</span><span id="progress-status">Preparing upload</span></div>
-        <div class="terminal-progress-track" role="progressbar" aria-label="PortPack progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track"><div class="terminal-progress-fill" id="progress-fill"></div></div>
+        <div class="terminal-heading">
+          <div><p class="eyebrow"></p><h2>Terminal</h2></div>
+          <span class="terminal-state" id="terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="progress-label">1%</span>
+          <span id="progress-status">Preparing upload</span>
+        </div>
+        <div class="terminal-progress-track" role="progressbar" aria-label="PortPack progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
+          <div class="terminal-progress-fill" id="progress-fill"></div>
+        </div>
         <div class="terminal-output" id="terminal-output" role="log" aria-live="polite"></div>
       </section>
     </section>
@@ -161,8 +167,6 @@
         </div>
       </div>
 
-      <div id="turnstile-recolor" class="turnstile-slot" style="margin-top:14px;"></div>
-
       <button class="recolor-submit-button" id="recolor-run-button" type="button" disabled>
         <span class="recolor-palette-icon" aria-hidden="true">🎨</span>
         <span>Recolor Pack</span>
@@ -232,8 +236,6 @@
         </div>
       </div>
 
-      <div id="turnstile-overlay" class="turnstile-slot" style="margin-top:14px;"></div>
-
       <button class="recolor-submit-button" id="overlay-run-button" type="button" disabled>
         <span>Upload</span><span class="button-arrow">↗</span>
       </button>
@@ -280,20 +282,19 @@
       <div class="modal-result-grid">
         <article class="modal-result-card">
           <div class="modal-card-top">
-            <span class="result-type"></span>
+            <span class="result-type">MAIN JSON</span>
             <span class="result-status" id="main-state">READY</span>
           </div>
-          <h3></h3>
-          <p class="result-description"></p>
+          <h3>Main JSON</h3>
+          <p class="result-description">BridgeDuels output JSON</p>
           <textarea class="modal-json-output" id="main-output" spellcheck="false" readonly></textarea>
-          <button class="copy-button" id="copy-main" type="button">Copy JSON</button>
+          <button class="copy-button" id="copy-main" type="button">Copy Main JSON</button>
         </article>
       </div>
       <p class="modal-footer-note"></p>
     </section>
   </div>
 
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
   <script src="js/config.js"></script>
   <script src="js/app.js?v=overlay-1"></script>
 </body>
