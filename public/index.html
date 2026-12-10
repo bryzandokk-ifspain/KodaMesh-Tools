@@ -111,4 +111,188 @@
         <input id="recolor-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
         <div class="upload-symbol" aria-hidden="true">
           <svg viewBox="0 0 48 48" fill="none">
-            <path d="M24 32
+            <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h3>Choose a file or drop it here</h3>
+        <p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
+        <button class="browse-button" id="recolor-browse-button" type="button">Browse files</button>
+      </div>
+
+      <div class="file-card hidden" id="recolor-file-card">
+        <div class="file-icon">ZIP</div>
+        <div class="file-info">
+          <strong id="recolor-file-name">resource-pack.zip</strong>
+          <span id="recolor-file-meta">0 MB · ZIP file selected</span>
+        </div>
+        <button class="remove-file" id="recolor-remove-file" type="button" aria-label="Remove selected file">×</button>
+      </div>
+
+      <div class="recolor-controls-row">
+        <div class="recolor-mode-wrap">
+          <button class="recolor-mode-trigger" id="recolor-mode-toggle" type="button" aria-expanded="false">
+            <span id="recolor-mode-label">Tint</span>
+            <span class="recolor-chevron" id="recolor-mode-chevron">&lt;</span>
+          </button>
+          <div class="recolor-mode-menu hidden" id="recolor-mode-menu" role="menu">
+            <button class="recolor-mode-option" type="button" data-mode="tint">Tint</button>
+            <button class="recolor-mode-option" type="button" data-mode="accent_shift">Accent shift</button>
+          </div>
+        </div>
+
+        <label class="recolor-color-box" for="recolor-color-picker" title="Pick recolor HEX color">
+          <span class="recolor-hex-text" id="recolor-hex-text">#ffffff</span>
+          <input class="recolor-color-input" id="recolor-color-picker" type="color" value="#ffffff" aria-label="Recolor HEX color">
+          <span class="recolor-swatch" id="recolor-swatch" style="background:#ffffff"></span>
+        </label>
+      </div>
+
+      <div class="recolor-settings-box">
+        <button class="recolor-settings-toggle" id="recolor-settings-toggle" type="button" aria-expanded="false">
+          <span class="recolor-settings-left">
+            <span class="recolor-settings-icon" aria-hidden="true">☰</span>
+            <span>Settings</span>
+            <span class="recolor-selected-count" id="recolor-selected-count">(25/25)</span>
+          </span>
+          <span class="recolor-chevron" id="recolor-settings-chevron">&lt;</span>
+        </button>
+
+        <div class="recolor-items-panel hidden" id="recolor-items-panel">
+          <div class="recolor-items-toolbar">
+            <button class="recolor-mini-btn" id="recolor-select-all" type="button">Select all</button>
+            <button class="recolor-mini-btn" id="recolor-clear-all" type="button">Clear all</button>
+          </div>
+          <div class="recolor-items-grid" id="recolor-items-grid"></div>
+        </div>
+      </div>
+
+      <button class="recolor-submit-button" id="recolor-run-button" type="button" disabled>
+        <span class="recolor-palette-icon" aria-hidden="true">🎨</span>
+        <span>Recolor Pack</span>
+      </button>
+
+      <div class="notice hidden" id="recolor-notice" role="status" aria-live="polite"></div>
+
+      <section class="terminal-panel hidden" id="recolor-terminal-panel" aria-live="polite">
+        <div class="terminal-heading">
+          <div><p class="eyebrow"></p><h2>Terminal</h2></div>
+          <span class="terminal-state" id="recolor-terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="recolor-progress-label">1%</span>
+          <span id="recolor-progress-status">Preparing upload</span>
+        </div>
+        <div class="terminal-progress-track" role="progressbar" aria-label="Recolor progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="recolor-progress-track">
+          <div class="terminal-progress-fill" id="recolor-progress-fill"></div>
+        </div>
+        <div class="terminal-output" id="recolor-terminal-output" role="log" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+
+  <main class="recolor-layout hidden" id="overlay-layout">
+    <section class="recolor-workspace" aria-labelledby="overlay-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Overlay / 03</p>
+          <h2 id="overlay-heading">Overlay Pack</h2>
+          <p class="section-subtitle">Choose Sky or Blocks overlay and upload your Minecraft 1.8.9 [.zip]</p>
+        </div>
+      </div>
+
+      <div class="dropzone recolor-dropzone" id="overlay-dropzone" tabindex="0" role="button" aria-label="Choose a ZIP resource pack for Overlay">
+        <input id="overlay-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+        <div class="upload-symbol" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h3>Choose a file or drop it here</h3>
+        <p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
+        <button class="browse-button" id="overlay-browse-button" type="button">Browse files</button>
+      </div>
+
+      <div class="file-card hidden" id="overlay-file-card">
+        <div class="file-icon">ZIP</div>
+        <div class="file-info">
+          <strong id="overlay-file-name">resource-pack.zip</strong>
+          <span id="overlay-file-meta">0 MB · ZIP file selected</span>
+        </div>
+        <button class="remove-file" id="overlay-remove-file" type="button" aria-label="Remove selected file">×</button>
+      </div>
+
+      <div class="recolor-controls-row">
+        <div class="recolor-mode-wrap" style="grid-column: 1 / -1;">
+          <button class="recolor-mode-trigger" id="overlay-mode-toggle" type="button" aria-expanded="false">
+            <span id="overlay-mode-label">Sky</span>
+            <span class="recolor-chevron" id="overlay-mode-chevron">&lt;</span>
+          </button>
+          <div class="recolor-mode-menu hidden" id="overlay-mode-menu" role="menu">
+            <button class="recolor-mode-option selected" type="button" data-overlay-mode="sky">Sky</button>
+            <button class="recolor-mode-option" type="button" data-overlay-mode="blocks">Blocks</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="recolor-submit-button" id="overlay-run-button" type="button" disabled>
+        <span>Upload</span><span class="button-arrow">↗</span>
+      </button>
+
+      <div class="notice hidden" id="overlay-notice" role="status" aria-live="polite"></div>
+
+      <section class="terminal-panel hidden" id="overlay-terminal-panel" aria-live="polite">
+        <div class="terminal-heading">
+          <div><p class="eyebrow"></p><h2>Terminal</h2></div>
+          <span class="terminal-state" id="overlay-terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="overlay-progress-label">1%</span>
+          <span id="overlay-progress-status">Preparing upload</span>
+        </div>
+        <div class="terminal-progress-track" role="progressbar" aria-label="Overlay progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overlay-progress-track">
+          <div class="terminal-progress-fill" id="overlay-progress-fill"></div>
+        </div>
+        <div class="terminal-output" id="overlay-terminal-output" role="log" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+
+  <div class="sky-overlay hidden" id="sky-modal" role="dialog" aria-modal="true" aria-labelledby="sky-modal-title">
+    <section class="sky-modal">
+      <div class="sky-modal-heading">
+        <p class="eyebrow"></p>
+        <h2 id="sky-modal-title">Choose your sky<span>.</span></h2>
+        <p></p>
+      </div>
+      <div class="sky-options" id="sky-options"></div>
+      <p class="sky-modal-note"></p>
+    </section>
+  </div>
+
+  <div class="results-overlay hidden" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <section class="results-modal" style="width: min(540px, 90vw); max-width: 540px;">
+      <button class="modal-close" id="close-results" type="button" aria-label="Close results">×</button>
+      <div class="modal-heading">
+        <p class="eyebrow"></p>
+        <h2 id="modal-title">Pack<span>:</span></h2>
+        <p></p>
+      </div>
+      <div class="modal-result-grid">
+        <article class="modal-result-card">
+          <div class="modal-card-top">
+            <span class="result-status" id="main-state">READY</span>
+          </div>
+          <textarea class="modal-json-output" id="main-output" spellcheck="false" readonly></textarea>
+          <button class="copy-button" id="copy-main" type="button">Copy</button>
+        </article>
+      </div>
+      <p class="modal-footer-note"></p>
+    </section>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/app.js?v=overlay-2"></script>
+</body>
+</html>
