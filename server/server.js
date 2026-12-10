@@ -221,3 +221,109 @@ app.post('/api/portpack', createLimiter, (req, res) => {
                     map.set(p.name, Buffer.from(b64, 'base64'));
                   }
                 }
+                if (map.size > 0) {
+                  job.skyPreviews = map;
+                }
+              }
+            }
+          );
+          job.result = result;
+          job.status = 'completed';
+          job.progress = { percent: 100, status: 'PortPack completed' };
+          if (job.logs[job.logs.length - 1] !== '> KodaMesh finished successfully!') {
+            job.logs.push('> KodaMesh finished successfully!');
+          }
+        } catch (conversionError) {
+          console.error(`[PORTPACK ${jobId}]`, conversionError);
+          job.error = safeError(conversionError);
+          job.status = 'failed';
+        } finally {
+          runningJobs = Math.max(0, runningJobs - 1);
+          job.finishedAt = Date.now();
+        }
+      });
+    } catch (requestError) {
+      console.error('[PORTPACK REQUEST]', requestError);
+      if (!res.headersSent) res.status(400).json({ error: safeError(requestError) });
+    }
+  });
+});
+
+app.get('/api/jobs/:jobId', jobPollLimiter, (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job) return res.status(404).json({ error: 'Job not found or expired.' });
+  const payload = { status: job.status, progress: job.progress, logs: job.logs };
+  if (job.status === 'awaiting_sky_selection') payload.skyOptions = job.skyOptions;
+  if (job.status === 'completed') payload.result = job.result;
+  if (job.status === 'failed') payload.error = job.error;
+  res.json(payload);
+});
+
+app.get('/api/jobs/:jobId/sky-preview/:skyIndex', (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job || job.status !== 'awaiting_sky_selection') {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+
+  const index = Number(req.params.skyIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= job.skyOptions.length) {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+
+  const skyName = job.skyOptions[index]?.name;
+  const preview = job.skyPreviews.get(skyName);
+  if (!preview || !Buffer.isBuffer(preview)) {
+    return res.status(404).json({ error: 'Sky preview not found.' });
+  }
+
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Length', String(preview.length));
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(preview);
+});
+
+app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job || job.status !== 'awaiting_sky_selection' || typeof job.resolveSkySelection !== 'function') {
+    return res.status(409).json({ error: 'This job is not waiting for a sky selection.' });
+  }
+
+  if (req.body?.cancel === true) {
+    clearTimeout(job.skySelectionTimer);
+    job.rejectSkySelection?.(new Error('Sky selection was cancelled.'));
+    job.resolveSkySelection = null;
+    job.rejectSkySelection = null;
+    return res.json({ success: true, cancelled: true });
+  }
+
+  const skyName = String(req.body?.skyName || '');
+  if (!job.skyOptions.some(option => option.name === skyName)) {
+    return res.status(400).json({ error: 'Choose one of the available skies.' });
+  }
+
+  clearTimeout(job.skySelectionTimer);
+  const resolve = job.resolveSkySelection;
+  job.resolveSkySelection = null;
+  job.rejectSkySelection = null;
+  job.status = 'processing';
+  job.progress = { percent: 88, status: 'Processing selected sky' };
+  job.logs.push(`> Selected sky: ${skyName}`);
+  resolve(skyName);
+  res.json({ success: true, selected: skyName });
+});
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, job] of jobs) {
+    if (now - (job.finishedAt || job.createdAt) > JOB_TTL) jobs.delete(id);
+  }
+}, 5 * 60 * 1000).unref();
+
+app.use((error, _req, res, _next) => {
+  console.error('[HTTP]', error.message);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'Internal server error.' });
+});
+
+app.listen(PORT, () => console.log(`[KodaMesh] PortPack API listening on port ${PORT}`));
