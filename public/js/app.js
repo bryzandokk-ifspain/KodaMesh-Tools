@@ -129,7 +129,6 @@
  let target = 0;
  let animTimer = null;
  let seenLogs = 0;
- let seenPreviews = 0;
  let resultsShown = false;
 
  const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -220,31 +219,6 @@
   d.className = "terminal-line " + type;
   d.textContent = t;
   terminalOutputEl.appendChild(d);
-  terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
- }
-
- function logPreview(skyName, src) {
-  const { terminalOutputEl } = activeUi();
-  if (!terminalOutputEl || !src) return;
-  const wrap = document.createElement("div");
-  wrap.className = "terminal-line";
-  wrap.style.marginTop = "6px";
-
-  const caption = document.createElement("div");
-  caption.textContent = `> Sky preview: ${skyName}`;
-
-  const img = document.createElement("img");
-  img.src = src;
-  img.alt = `${skyName} preview`;
-  img.style.display = "block";
-  img.style.maxWidth = "220px";
-  img.style.maxHeight = "140px";
-  img.style.marginTop = "4px";
-  img.style.borderRadius = "8px";
-  img.style.border = "1px solid #cbd5e1";
-
-  wrap.append(caption, img);
-  terminalOutputEl.appendChild(wrap);
   terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
  }
 
@@ -341,7 +315,6 @@
   shown = 0;
   target = 0;
   seenLogs = 0;
-  seenPreviews = 0;
 
   if (targetMode === "overlay") {
    overlayFile = null;
@@ -382,6 +355,7 @@
   }
 
   if (mainOutput) mainOutput.value = "";
+  if (copyMain) copyMain.textContent = "Copy";
   if (modal) {
    modal.classList.add("hidden");
    modal.style.display = "";
@@ -424,16 +398,6 @@
   return finishedLogSeen;
  }
 
- function renderPreviews(previews) {
-  if (!Array.isArray(previews)) return;
-  for (const item of previews.slice(seenPreviews)) {
-   if (item && (item.src || item.dataUrl || item.url)) {
-    logPreview(item.name || "sky.png", item.src || item.dataUrl || item.url);
-   }
-  }
-  seenPreviews = previews.length;
- }
-
  function formatJsonValue(v) {
   if (typeof v === "string") return v.trim();
   if (v && typeof v === "object") return JSON.stringify(v, null, 2);
@@ -458,6 +422,7 @@
   }
   if (copyMain) {
    copyMain.disabled = !mainText;
+   copyMain.textContent = "Copy";
   }
 
   if (!mainText) {
@@ -480,12 +445,6 @@
 
  async function chooseSky(jobId, options) {
   if (!Array.isArray(options) || !options.length) throw new Error("No sky options were returned by the server.");
-  for (const [index, option] of options.entries()) {
-   logPreview(
-    option.name || `sky_${index + 1}.png`,
-    option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index)
-   );
-  }
   if (skyOptions) skyOptions.replaceChildren();
   if (skyModal) skyModal.classList.remove("hidden");
 
@@ -554,7 +513,6 @@
     throw err;
    }
    const sawFinishLog = renderLogs(d.logs);
-   renderPreviews(d.skyPreviews || d.previews);
 
    if (d.status === "awaiting_sky_selection") {
     await chooseSky(id, d.skyOptions || []);
@@ -563,7 +521,6 @@
 
    if (d.status === "completed") {
     renderLogs(d.logs);
-    renderPreviews(d.skyPreviews || d.previews);
     forceCompleteProgress();
     return d;
    }
@@ -587,7 +544,6 @@
   activeJob = true;
   resultsShown = false;
   seenLogs = 0;
-  seenPreviews = 0;
   updateButton();
 
   if (remove) remove.disabled = true;
@@ -845,7 +801,7 @@
 
  copyMain?.addEventListener("click", () => {
   if (!mainOutput?.value) return;
-  copyText(mainOutput.value, copyMain, "Copy Main JSON");
+  copyText(mainOutput.value, copyMain, "Copy");
  });
 
  renderRecolorItems();
