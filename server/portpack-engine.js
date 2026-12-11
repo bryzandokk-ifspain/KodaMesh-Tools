@@ -714,4 +714,549 @@ async function processPackFromDownload(
 
 function detectCrosshairCrop(width, height) {
     if (width >= 16 && height >= 16) {
-        const scale = width / 2
+        const scale = width / 256;
+        const cellSize = Math.max(1, Math.round(16 * scale));
+        return {
+            left: 0,
+            top: 0,
+            width: Math.min(cellSize, width),
+            height: Math.min(cellSize, height)
+        };
+    }
+    return { left: 0, top: 0, width, height };
+}
+
+function getCropTargetSize(width, height) {
+    const smallestSide = Math.min(Number(width), Number(height));
+    const possibleSizes = VALID_SIZES.filter(size => size <= smallestSide);
+    if (possibleSizes.length === 0) return null;
+    return Math.max(...possibleSizes);
+}
+
+async function findInvalidSquareTextures(textures) {
+    const invalid = [];
+    await Promise.all(
+        textures.map(async texture => {
+            const metadata = await sharp(texture.imagePath).metadata();
+            const width = metadata.width;
+            const height = metadata.height;
+
+            if (!width || !height) {
+                throw new Error(`Could not detect the resolution of ${texture.imageName}.`);
+            }
+
+            const validSquare = width === height && VALID_SIZES.includes(width);
+            if (validSquare) return;
+
+            const targetSize = getCropTargetSize(width, height);
+            if (!targetSize) {
+                throw new Error(
+                    `${texture.imageName} has resolution ${width}x${height} and there is no allowed resolution (${VALID_SIZES.map(size => `${size}x${size}`).join(', ')}) available through trimming.`
+                );
+            }
+
+            invalid.push({ ...texture, width, height, targetSize });
+        })
+    );
+    return invalid;
+}
+
+async function cropTextureToSquare(imagePath, targetSize) {
+    const tempPath = `${imagePath}.cropping.tmp.png`;
+    await sharp(imagePath)
+        .extract({ left: 0, top: 0, width: targetSize, height: targetSize })
+        .png({ compressionLevel: 6 })
+        .toFile(tempPath);
+    fs.renameSync(tempPath, imagePath);
+}
+
+async function createTexture(inputPath, outputPath) {
+    await sharp(inputPath)
+        .ensureAlpha()
+        .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
+        .png({ compressionLevel: 6 })
+        .toFile(outputPath);
+}
+
+function buildFinalPack(generatedAssets, woolAssets, selectedResources) {
+    const result = JSON.parse(JSON.stringify(BASE_PACK));
+    const selectedSet = new Set(selectedResources || []);
+
+    for (const imageName of REQUIRED_IMAGES) {
+        if (!selectedSet.has(`item:${imageName}`)) continue;
+        const mapping = IMAGE_MAPPINGS[imageName];
+        const generated = generatedAssets[imageName];
+        if (!mapping || !generated) continue;
+
+        for (const field of mapping.mesh) {
+            if (generated.meshId) result[field] = String(generated.meshId);
+        }
+        for (const field of mapping.texture) {
+            if (generated.textureId) result[field] = String(generated.textureId);
+        }
+    }
+
+    for (const woolName of Object.keys(woolAssets)) {
+        if (!selectedSet.has(`wool:${woolName}`)) continue;
+        const wool = woolAssets[woolName];
+        if (wool?.field && wool?.textureId) {
+            result[wool.field] = String(wool.textureId);
+        }
+    }
+
+    return result;
+}
+
+function embedSkyIntoPack(packObj, skyAssets) {
+    if (!packObj || typeof packObj !== 'object' || !skyAssets) return packObj;
+    const skyFields = ['SkyBottom', 'SkyTop', 'SkyLeft', 'SkyBack', 'SkyRight', 'SkyFront'];
+    for (const field of skyFields) {
+        if (skyAssets[field]) packObj[field] = String(skyAssets[field]);
+    }
+    return packObj;
+}
+
+function extractValidSixHex(input) {
+    const raw = (input && typeof input === 'object' && input.hex !== undefined)
+        ? String(input.hex)
+        : String(input ?? '');
+    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    if (cleaned.length === 3) return cleaned.split('').map(c => c + c).join('');
+    if (cleaned.length === 8) return cleaned.slice(0, 6);
+    if (cleaned.length === 6) return cleaned;
+    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
+}
+
+function hexToHue(hex) {
+    const value = extractValidSixHex(hex);
+    const r = parseInt(value.slice(0, 2), 16) / 255;
+    const g = parseInt(value.slice(2, 4), 16) / 255;
+    const b = parseInt(value.slice(4, 6), 16) / 255;
+
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    let hue = 0;
+
+    if (delta !== 0) {
+        if (max === r) hue = ((g - b) / delta) % 6;
+        else if (max === g) hue = (b - r) / delta + 2;
+        else hue = (r - g) / delta + 4;
+        hue *= 60;
+        if (hue < 0) hue += 360;
+    }
+
+    return { hue, normalized: value.toUpperCase() };
+}
+
+function hsvToRgb(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    const m = v - c;
+    let rr = 0, gg = 0, bb = 0;
+
+    if (h < 60) [rr, gg, bb] = [c, x, 0];
+    else if (h < 120) [rr, gg, bb] = [x, c, 0];
+    else if (h < 180) [rr, gg, bb] = [0, c, x];
+    else if (h < 240) [rr, gg, bb] = [0, x, c];
+    else if (h < 300) [rr, gg, bb] = [x, 0, c];
+    else [rr, gg, bb] = [c, 0, x];
+
+    return [
+        Math.round((rr + m) * 255),
+        Math.round((gg + m) * 255),
+        Math.round((bb + m) * 255)
+    ];
+}
+
+function normalizeRecolorConfig(recolorInput) {
+    if (!recolorInput) return null;
+    if (typeof recolorInput === 'string') {
+        const cleaned = recolorInput.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
+        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
+        return { hex: hex6, mode: 'tint', items: null };
+    }
+    if (typeof recolorInput === 'object' && recolorInput.hex !== undefined) {
+        const cleaned = String(recolorInput.hex).replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
+        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
+        return {
+            hex: hex6,
+            mode: String(recolorInput.mode || '').toLowerCase() === 'accent_shift' ? 'accent_shift' : 'tint',
+            items: Array.isArray(recolorInput.items) ? new Set(recolorInput.items.map(String)) : null
+        };
+    }
+    return null;
+}
+
+async function applyRecolorToPngFile(filePath, recolorCfg) {
+    if (!recolorCfg) return;
+    const { hue } = hexToHue(recolorCfg.hex);
+    const [tr, tg, tb] = hsvToRgb(hue, 1, 1);
+
+    const decoded = await sharp(filePath)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+
+    const data = decoded.data;
+    let sumSat = 0;
+    let countSat = 0;
+
+    if (recolorCfg.mode === 'accent_shift') {
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) continue;
+            const r = data[i] / 255;
+            const g = data[i + 1] / 255;
+            const b = data[i + 2] / 255;
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const sat = max === 0 ? 0 : (max - min) / max;
+            sumSat += sat;
+            countSat++;
+        }
+    }
+    const avgSat = countSat > 0 ? sumSat / countSat : 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3];
+        if (alpha === 0) continue;
+
+        const r = data[i] / 255;
+        const g = data[i + 1] / 255;
+        const b = data[i + 2] / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const delta = max - min;
+        const sat = max === 0 ? 0 : delta / max;
+        const val = max;
+
+        if (recolorCfg.mode === 'accent_shift') {
+            const accentFactor = sat > 0.18
+                ? Math.min(1, ((sat - 0.12) / Math.max(0.25, 1 - avgSat * 0.4)))
+                : 0;
+            if (accentFactor > 0) {
+                const [hr, hg, hb] = hsvToRgb(hue, Math.max(sat, 0.55), val);
+                data[i] = Math.round(data[i] * (1 - accentFactor) + hr * accentFactor);
+                data[i + 1] = Math.round(data[i + 1] * (1 - accentFactor) + hg * accentFactor);
+                data[i + 2] = Math.round(data[i + 2] * (1 - accentFactor) + hb * accentFactor);
+            }
+        } else {
+            if (sat > 0.02 || val > 0.08) {
+                const effectiveSat = sat > 0.04 ? Math.max(sat, 0.65) : 0.45;
+                const [hr, hg, hb] = hsvToRgb(hue, effectiveSat, Math.max(val, 0.25));
+                const blend = 0.72;
+                data[i] = Math.round(data[i] * (1 - blend) + hr * blend);
+                data[i + 1] = Math.round(data[i + 1] * (1 - blend) + hg * blend);
+                data[i + 2] = Math.round(data[i + 2] * (1 - blend) + hb * blend);
+            } else {
+                data[i] = Math.round(data[i] * 0.4 + tr * 0.6);
+                data[i + 1] = Math.round(data[i + 1] * 0.4 + tg * 0.6);
+                data[i + 2] = Math.round(data[i + 2] * 0.4 + tb * 0.6);
+            }
+        }
+    }
+
+    const outputPath = `${filePath}.recolor.tmp.png`;
+    await sharp(data, {
+        raw: { width: decoded.info.width, height: decoded.info.height, channels: 4 }
+    }).png({ compressionLevel: 6 }).toFile(outputPath);
+    fs.renameSync(outputPath, filePath);
+}
+
+// ============================================================
+// ROBLOX UPLOAD & LUAU
+// ============================================================
+
+async function uploadAsset(filePath, assetType, name, onProgress = () => {}) {
+    const apiKey = process.env.ROBLOX_API_KEY;
+    const creatorId = process.env.ROBLOX_CREATOR_ID;
+    const isGroup = String(process.env.ROBLOX_IS_GROUP).toLowerCase() === 'true';
+
+    if (!apiKey || !creatorId) {
+        throw new Error('ROBLOX_API_KEY or ROBLOX_CREATOR_ID are missing in .env');
+    }
+
+    const result = await retryOperation(async () => {
+        const form = new FormData();
+        const creator = isGroup ? { groupId: String(creatorId) } : { userId: String(creatorId) };
+
+        form.append(
+            'request',
+            JSON.stringify({
+                assetType,
+                displayName: name,
+                description: 'Automatically generated by KodaMesh',
+                creationContext: { creator }
+            })
+        );
+
+        form.append('fileContent', fs.createReadStream(filePath), {
+            filename: path.basename(filePath),
+            contentType: assetType === 'Model'
+                ? (path.extname(filePath).toLowerCase() === '.glb' ? 'model/gltf-binary' : 'model/fbx')
+                : 'image/png'
+        });
+
+        return axios.post('https://apis.roblox.com/assets/v1/assets', form, {
+            headers: { ...form.getHeaders(), 'x-api-key': apiKey },
+            maxContentLength: Infinity,
+            maxBodyLength: Infinity,
+            timeout: 20000
+        });
+    }, `upload ${assetType} ${name}`);
+
+    const operationPath = result.data?.path;
+    if (!operationPath) {
+        throw new Error(`Roblox did not return operation path:\n${JSON.stringify(result.data)}`);
+    }
+
+    const operationId = operationPath.split('/').pop();
+    for (let i = 0; i < ASSET_POLL_ATTEMPTS; i++) {
+        await sleep(ASSET_POLL_INTERVAL);
+
+        const statusRes = await retryOperation(async () => {
+            await scheduleOperationInquiry();
+            return axios.get(`https://apis.roblox.com/assets/v1/operations/${operationId}`, {
+                headers: { 'x-api-key': apiKey },
+                timeout: 5000
+            });
+        }, `operation inquiry ${operationId}`, 2);
+
+        const data = statusRes.data;
+        if (data.done === true) {
+            if (data.error) {
+                throw new Error(`Roblox rejected ${assetType} "${name}": ${data.error.message || JSON.stringify(data.error)}`);
+            }
+            const assetId = data.response?.assetId;
+            if (!assetId) {
+                throw new Error(`Roblox finished operation without assetId:\n${JSON.stringify(data)}`);
+            }
+            applyOpenUse(assetId, apiKey).catch(() => {});
+            if (typeof onProgress === 'function') await onProgress(1);
+            return String(assetId);
+        }
+    }
+
+    throw new Error(`Upload timed out for ${name}.`);
+}
+
+async function applyOpenUse(assetId, apiKey) {
+    await retryOperation(async () => {
+        await axios.patch(
+            'https://apis.roblox.com/asset-permissions-api/v1/assets/permissions',
+            {
+                subjectType: 'All',
+                subjectId: null,
+                action: 'Use',
+                requests: [{ assetId: Number(assetId) }]
+            },
+            {
+                headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+                timeout: 4000
+            }
+        );
+    }, `Open Use ${assetId}`, 1);
+}
+
+async function extractAllMeshIdsWithLuau(entries) {
+    const apiKey = process.env.ROBLOX_API_KEY;
+    if (!apiKey) throw new Error('ROBLOX_API_KEY is missing');
+
+    const modelsLua = entries
+        .map(entry => {
+            const imageName = JSON.stringify(String(entry.imageName));
+            const modelId = Number(entry.modelId);
+            if (!Number.isFinite(modelId)) throw new Error(`Invalid ModelID for ${entry.imageName}: ${entry.modelId}`);
+            return `    {\n        imageName = ${imageName},\n        modelId = ${modelId}\n    }`;
+        })
+        .join(',\n');
+
+    const luauScript = `
+local InsertService = game:GetService("InsertService")
+local HttpService = game:GetService("HttpService")
+
+local models = {
+${modelsLua}
+}
+
+local output = {}
+
+for _, item in ipairs(models) do
+    local success = false
+    local result = nil
+
+    for attempt = 1, 2 do
+        success, result = pcall(function()
+            local model = InsertService:LoadAsset(item.modelId)
+            if not model then error("InsertService did not return Model") end
+            local meshPart = model:FindFirstChildWhichIsA("MeshPart", true)
+            if not meshPart then error("MeshPart not found") end
+            local id = string.match(tostring(meshPart.MeshId), "%d+")
+            if not id then error("Could not extract MeshID") end
+            output[item.imageName] = id
+        end)
+
+        if success then break end
+        if attempt < 2 then task.wait(0.5) end
+    end
+
+    if not success then
+        error(item.imageName .. ": " .. tostring(result))
+    end
+end
+
+return HttpService:JSONEncode(output)
+`;
+
+    const createRes = await retryOperation(async () => {
+        return axios.post(
+            `https://apis.roblox.com/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-session-tasks`,
+            { script: luauScript },
+            {
+                headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+                timeout: 12000
+            }
+        );
+    }, 'Luau task creation', 1);
+
+    const taskPath = createRes.data?.path;
+    if (!taskPath) throw new Error(`Roblox did not return task path:\n${JSON.stringify(createRes.data)}`);
+
+    for (let i = 0; i < LUAU_POLL_ATTEMPTS; i++) {
+        await sleep(LUAU_POLL_INTERVAL);
+
+        const statusRes = await retryOperation(
+            () => axios.get(`https://apis.roblox.com/cloud/v2/${taskPath}`, {
+                headers: { 'x-api-key': apiKey },
+                timeout: 5000
+            }),
+            `Luau task status ${i + 1}`,
+            2
+        );
+
+        const data = statusRes.data;
+        if (data?.state === 'COMPLETE') {
+            const raw = data?.output?.results?.[0];
+            if (raw === undefined || raw === null) throw new Error('Luau finished but did not return MeshIDs');
+
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (!parsed || typeof parsed !== 'object') throw new Error('Luau response is not a valid object');
+
+            const ids = Object.values(parsed).filter(Boolean);
+            Promise.all(
+                ids.map(id => applyOpenUse(id, apiKey).catch(() => {}))
+            ).catch(() => {});
+            return parsed;
+        }
+
+        if (data?.state === 'FAILED' || data?.state === 'CANCELLED') {
+            throw new Error(`Luau failed: ${data?.error?.message || JSON.stringify(data?.error || data)}`);
+        }
+    }
+
+    throw new Error('Timeout expired in Luau');
+}
+
+async function runWithConcurrency(items, concurrency, worker) {
+    let nextIndex = 0;
+    let firstError = null;
+
+    async function runner() {
+        while (true) {
+            const index = nextIndex++;
+            if (index >= items.length) return;
+            try {
+                await worker(items[index], index);
+            } catch (error) {
+                if (!firstError) firstError = error;
+                return;
+            }
+        }
+    }
+
+    const workers = Math.min(concurrency, items.length);
+    await Promise.all(Array.from({ length: workers }, () => runner()));
+    if (firstError) throw firstError;
+}
+
+function normalizeZipPath(filePath) {
+    return String(filePath)
+        .replace(/\\/g, '/')
+        .replace(/^\/+/, '')
+        .replace(/\/+/g, '/');
+}
+
+function sanitizeFileName(name) {
+    return String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+async function retryOperation(operation, label, maxRetries = MAX_RETRIES) {
+    let lastError = null;
+    const attempts = Math.max(0, maxRetries);
+
+    for (let attempt = 0; attempt <= attempts; attempt++) {
+        try {
+            return await operation();
+        } catch (error) {
+            lastError = error;
+            const status = error?.response?.status;
+            const retryAfter = getRetryAfterMs(error);
+            if (attempt >= attempts) break;
+
+            const delay = status === 429
+                ? (retryAfter > 0 ? retryAfter : 1000)
+                : Math.min(1500, RETRY_BASE_DELAY * (attempt + 1));
+            await sleep(delay);
+        }
+    }
+
+    throw new Error(`${label} failed after ${attempts + 1} attempts\n\n${lastError?.message || 'Unknown error'}`);
+}
+
+async function updateProgress(context, percent, status) {
+    const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+    if (typeof context?.progress === 'function') {
+        await context.progress({ percent: safePercent, status: String(status || '') });
+    }
+    return true;
+}
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function portPack(
+    zipBuffer,
+    displayName,
+    onProgress = () => {},
+    recolorHex = null,
+    onLog = () => {},
+    onSkySelection = null,
+    options = {}
+) {
+    if (!Buffer.isBuffer(zipBuffer)) zipBuffer = Buffer.from(zipBuffer || []);
+    if (zipBuffer.length < 4 || zipBuffer[0] !== 0x50 || zipBuffer[1] !== 0x4b) {
+        throw new Error('The uploaded file is not a valid ZIP archive.');
+    }
+
+    const context = {
+        user: { id: 'web-client' },
+        progress: onProgress,
+        log: onLog,
+        selectSky: onSkySelection,
+        onPreviews: typeof options?.onPreviews === 'function' ? options.onPreviews : null
+    };
+
+    return processPackFromDownload(
+        context,
+        zipBuffer,
+        String(displayName || 'resourcepack.zip'),
+        AUTO_SELECTED_RESOURCES,
+        recolorHex,
+        options?.overlayType || null
+    );
+}
+
+module.exports = { portPack };
