@@ -137,15 +137,9 @@
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
-  if (port) {
-   port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
-  }
-  if (rRunButton) {
-   rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
-  }
-  if (oRunButton) {
-   oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
-  }
+  if (port) port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
+  if (rRunButton) rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
+  if (oRunButton) oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
  }
 
  function activeUi() {
@@ -229,7 +223,7 @@
   if (progressLabelEl) progressLabelEl.textContent = clamped + "%";
   if (progressFillEl) {
    progressFillEl.style.width = clamped + "%";
-   progressFillEl.style.transition = "width 120ms ease-out";
+   progressFillEl.style.transition = "width 80ms linear";
   }
   if (progressTrackEl) progressTrackEl.setAttribute("aria-valuenow", String(clamped));
  }
@@ -245,11 +239,10 @@
   animTimer = null;
   if (shown >= target) return;
   const gap = target - shown;
-  const next = shown + (gap > 25 ? 5 : gap > 10 ? 2 : 1);
+  const next = shown + Math.max(2, Math.ceil(gap / 3));
   applyPercentDom(Math.min(target, next));
   if (shown < target) {
-   const delay = gap > 25 ? 25 : gap > 10 ? 45 : 70;
-   animTimer = setTimeout(stepAnimate, delay);
+   animTimer = setTimeout(stepAnimate, 20);
   }
  }
 
@@ -262,7 +255,7 @@
    if (!label.includes(" • ")) progressStatusEl.textContent = label;
   }
   if (!animTimer && shown < target) {
-   animTimer = setTimeout(stepAnimate, 20);
+   animTimer = setTimeout(stepAnimate, 10);
   }
  }
 
@@ -417,9 +410,7 @@
 
   const mainText = extractMainOutput(payload);
 
-  if (mainOutput) {
-   mainOutput.value = mainText || "{}";
-  }
+  if (mainOutput) mainOutput.value = mainText || "{}";
   if (copyMain) {
    copyMain.disabled = !mainText;
    copyMain.textContent = "Copy";
@@ -507,7 +498,7 @@
    } catch (err) {
     if (err.status === 404 && notFoundRetries < 8) {
      notFoundRetries++;
-     await sleep(900);
+     await sleep(300);
      continue;
     }
     throw err;
@@ -531,7 +522,7 @@
 
    const pct = sawFinishLog ? 100 : (d.progress?.percent || 0);
    setTarget(pct, d.progress?.status || d.status);
-   await sleep(500);
+   await sleep(200);
   }
  }
 
@@ -559,7 +550,7 @@
   shown = 0;
   target = 0;
   applyPercentDom(1);
-  setTarget(2, "Uploading resource pack");
+  setTarget(5, "Uploading resource pack");
 
   try {
    const form = new FormData();
@@ -622,12 +613,8 @@
 
  function setRecolorMode(mode) {
   recolorMode = mode === "accent_shift" ? "accent_shift" : "tint";
-  if (rModeLabel) {
-   rModeLabel.textContent = recolorMode === "accent_shift" ? "Accent shift" : "Tint";
-  }
-  for (const opt of rModeOptions) {
-   opt.classList.toggle("selected", opt.dataset.mode === recolorMode);
-  }
+  if (rModeLabel) rModeLabel.textContent = recolorMode === "accent_shift" ? "Accent shift" : "Tint";
+  for (const opt of rModeOptions) opt.classList.toggle("selected", opt.dataset.mode === recolorMode);
   if (rModeMenu) rModeMenu.classList.add("hidden");
   if (rModeToggle) rModeToggle.setAttribute("aria-expanded", "false");
   if (rModeChevron) rModeChevron.classList.remove("open");
@@ -635,12 +622,8 @@
 
  function setOverlayMode(mode) {
   overlayMode = mode === "blocks" ? "blocks" : "sky";
-  if (oModeLabel) {
-   oModeLabel.textContent = overlayMode === "blocks" ? "Blocks" : "Sky";
-  }
-  for (const opt of oModeOptions) {
-   opt.classList.toggle("selected", opt.dataset.overlayMode === overlayMode);
-  }
+  if (oModeLabel) oModeLabel.textContent = overlayMode === "blocks" ? "Blocks" : "Sky";
+  for (const opt of oModeOptions) opt.classList.toggle("selected", opt.dataset.overlayMode === overlayMode);
   if (oModeMenu) oModeMenu.classList.add("hidden");
   if (oModeToggle) oModeToggle.setAttribute("aria-expanded", "false");
   if (oModeChevron) oModeChevron.classList.remove("open");
@@ -684,9 +667,7 @@
 
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
- zone?.addEventListener("keydown", e => {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input?.click(); }
- });
+ zone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input?.click(); } });
  input?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "home"));
  remove?.addEventListener("click", () => reset("home"));
  ["dragenter", "dragover"].forEach(t => zone?.addEventListener(t, e => { e.preventDefault(); zone.classList.add("dragover"); }));
@@ -696,9 +677,7 @@
 
  rBrowse?.addEventListener("click", e => { e.stopPropagation(); rInput?.click(); });
  rZone?.addEventListener("click", () => rInput?.click());
- rZone?.addEventListener("keydown", e => {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rInput?.click(); }
- });
+ rZone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rInput?.click(); } });
  rInput?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "recolor"));
  rRemove?.addEventListener("click", () => reset("recolor"));
  ["dragenter", "dragover"].forEach(t => rZone?.addEventListener(t, e => { e.preventDefault(); rZone.classList.add("dragover"); }));
@@ -707,9 +686,7 @@
 
  oBrowse?.addEventListener("click", e => { e.stopPropagation(); oInput?.click(); });
  oZone?.addEventListener("click", () => oInput?.click());
- oZone?.addEventListener("keydown", e => {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oInput?.click(); }
- });
+ oZone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oInput?.click(); } });
  oInput?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "overlay"));
  oRemove?.addEventListener("click", () => reset("overlay"));
  ["dragenter", "dragover"].forEach(t => oZone?.addEventListener(t, e => { e.preventDefault(); oZone.classList.add("dragover"); }));
@@ -724,9 +701,7 @@
   rModeChevron?.classList.toggle("open", opening);
  });
 
- for (const opt of rModeOptions) {
-  opt.addEventListener("click", () => setRecolorMode(opt.dataset.mode));
- }
+ for (const opt of rModeOptions) opt.addEventListener("click", () => setRecolorMode(opt.dataset.mode));
 
  oModeToggle?.addEventListener("click", () => {
   if (!oModeMenu) return;
@@ -736,24 +711,18 @@
   oModeChevron?.classList.toggle("open", opening);
  });
 
- for (const opt of oModeOptions) {
-  opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
- }
+ for (const opt of oModeOptions) opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
 
  document.addEventListener("click", e => {
-  if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
-   if (!rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
-    rModeMenu.classList.add("hidden");
-    rModeToggle?.setAttribute("aria-expanded", "false");
-    rModeChevron?.classList.remove("open");
-   }
+  if (rModeMenu && !rModeMenu.classList.contains("hidden") && !rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
+   rModeMenu.classList.add("hidden");
+   rModeToggle?.setAttribute("aria-expanded", "false");
+   rModeChevron?.classList.remove("open");
   }
-  if (oModeMenu && !oModeMenu.classList.contains("hidden")) {
-   if (!oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
-    oModeMenu.classList.add("hidden");
-    oModeToggle?.setAttribute("aria-expanded", "false");
-    oModeChevron?.classList.remove("open");
-   }
+  if (oModeMenu && !oModeMenu.classList.contains("hidden") && !oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
+   oModeMenu.classList.add("hidden");
+   oModeToggle?.setAttribute("aria-expanded", "false");
+   oModeChevron?.classList.remove("open");
   }
  });
 
