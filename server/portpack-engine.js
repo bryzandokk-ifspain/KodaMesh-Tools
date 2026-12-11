@@ -414,11 +414,27 @@ async function processPackFromDownload(
         const foundWoolNames = Object.keys(foundWoolFiles);
 
         const foundSkyFiles = {};
+        const skyPreviews = {};
         if (skySelected) {
             for (const skyName of SKY_SOURCES) {
                 const file = filesByName.get(`${SKY_PATH}/${skyName}`.toLowerCase());
                 if (file) foundSkyFiles[skyName] = file;
             }
+            const previewEntries = Object.entries(foundSkyFiles);
+            await Promise.all(
+                previewEntries.map(async ([skyName, file]) => {
+                    try {
+                        const rawBuf = await file.buffer();
+                        const thumbBuf = await sharp(rawBuf)
+                            .resize(256, 170, { fit: 'cover', kernel: sharp.kernel.nearest })
+                            .png({ compressionLevel: 1 })
+                            .toBuffer();
+                        skyPreviews[skyName] = `data:image/png;base64,${thumbBuf.toString('base64')}`;
+                    } catch (_) {
+                        skyPreviews[skyName] = null;
+                    }
+                })
+            );
         }
         const foundSkyNames = Object.keys(foundSkyFiles);
 
@@ -545,7 +561,7 @@ async function processPackFromDownload(
         let selectedSkyName = null;
         if (skySelected && foundSkyNames.length > 0) {
             selectedSkyName = typeof interaction?.selectSky === 'function'
-                ? await interaction.selectSky(foundSkyNames, foundSkyFiles)
+                ? await interaction.selectSky(foundSkyNames, skyPreviews)
                 : foundSkyNames[0];
 
             if (!selectedSkyName || !foundSkyFiles[selectedSkyName]) {
