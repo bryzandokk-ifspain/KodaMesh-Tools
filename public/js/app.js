@@ -223,7 +223,7 @@
   if (progressLabelEl) progressLabelEl.textContent = clamped + "%";
   if (progressFillEl) {
    progressFillEl.style.width = clamped + "%";
-   progressFillEl.style.transition = "width 80ms linear";
+   progressFillEl.style.transition = "width 60ms linear";
   }
   if (progressTrackEl) progressTrackEl.setAttribute("aria-valuenow", String(clamped));
  }
@@ -239,10 +239,10 @@
   animTimer = null;
   if (shown >= target) return;
   const gap = target - shown;
-  const next = shown + Math.max(2, Math.ceil(gap / 3));
+  const next = shown + Math.max(4, Math.ceil(gap / 2));
   applyPercentDom(Math.min(target, next));
   if (shown < target) {
-   animTimer = setTimeout(stepAnimate, 20);
+   animTimer = setTimeout(stepAnimate, 15);
   }
  }
 
@@ -496,9 +496,9 @@
     d = await read(await fetch(api("/api/jobs/" + encodeURIComponent(id))));
     notFoundRetries = 0;
    } catch (err) {
-    if (err.status === 404 && notFoundRetries < 8) {
+    if (err.status === 404 && notFoundRetries < 10) {
      notFoundRetries++;
-     await sleep(300);
+     await sleep(150);
      continue;
     }
     throw err;
@@ -522,7 +522,7 @@
 
    const pct = sawFinishLog ? 100 : (d.progress?.percent || 0);
    setTarget(pct, d.progress?.status || d.status);
-   await sleep(200);
+   await sleep(150);
   }
  }
 
@@ -544,13 +544,13 @@
   const { terminalEl, terminalOutputEl, terminalStateEl } = activeUi();
   if (terminalEl) terminalEl.classList.remove("hidden");
   if (terminalOutputEl) terminalOutputEl.replaceChildren();
-  if (terminalStateEl) terminalStateEl.textContent = "UPLOADING";
+  if (terminalStateEl) terminalStateEl.textContent = "RUNNING";
 
   stopAnimTimer();
   shown = 0;
   target = 0;
-  applyPercentDom(1);
-  setTarget(5, "Uploading resource pack");
+  applyPercentDom(12);
+  setTarget(15, "Uploading & processing...");
 
   try {
    const form = new FormData();
