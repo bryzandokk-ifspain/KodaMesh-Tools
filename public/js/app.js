@@ -2,6 +2,7 @@
  const config = window.KODAMESH_CONFIG || {};
  const API_BASE_URL = String(config.API_BASE_URL || "").replace(/\/$/, "");
  const $ = id => document.getElementById(id);
+ const LIBRARY_STORAGE_KEY = "kodamesh_port_history_v1";
 
  const RECOLOR_ITEMS = [
   "apple_golden.png",
@@ -92,10 +93,73 @@
   }
  }
 
+ async function extractPackIcon1024(file) {
+  if (!file || !window.JSZip) return null;
+  try {
+   const zip = await window.JSZip.loadAsync(file);
+   let targetEntry = null;
+   zip.forEach((relPath, entry) => {
+    if (entry.dir || targetEntry) return;
+    const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+    if (norm === "pack.png" || norm.endsWith("/pack.png")) {
+     targetEntry = entry;
+    }
+   });
+   if (!targetEntry) return null;
+   const blob = await targetEntry.async("blob");
+   const objectUrl = URL.createObjectURL(blob);
+
+   try {
+    const img = await new Promise((resolve, reject) => {
+     const image = new Image();
+     image.onload = () => resolve(image);
+     image.onerror = reject;
+     image.src = objectUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, 1024, 1024);
+    return canvas.toDataURL("image/png");
+   } finally {
+    URL.revokeObjectURL(objectUrl);
+   }
+  } catch (_) {
+   return null;
+  }
+ }
+
+ function loadLibraryHistory() {
+  try {
+   const raw = localStorage.getItem(LIBRARY_STORAGE_KEY);
+   const parsed = raw ? JSON.parse(raw) : [];
+   return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+   return [];
+  }
+ }
+
+ function saveLibraryHistory(items) {
+  try {
+   localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+  } catch (_) {}
+ }
+
+ function formatUploadedTime(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+ }
+
  const navButtons = Array.from(document.querySelectorAll(".nav-button[data-page]"));
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
  const overlayLayout = $("overlay-layout");
+ const libraryLayout = $("library-layout");
+ const librarySearch = $("library-search");
+ const libraryList = $("library-list");
 
  const modal = $("results-modal");
  const closeResults = $("close-results");
@@ -179,6 +243,7 @@
  let selectedFile = null;
  let recolorFile = null;
  let overlayFile = null;
+ let lastJobMeta = null;
  let recolorMode = "tint";
  let overlayMode = "sky";
  let recolorHex = "#ffffff";
@@ -240,14 +305,72 @@
   };
  }
 
+ function renderLibrary() {
+  if (!libraryList) return;
+  const query = String(librarySearch?.value || "").trim().toLowerCase();
+  const history = loadLibraryHistory().filter(item =>
+   !query || String(item.fileName || "").toLowerCase().includes(query)
+  );
+
+  libraryList.replaceChildren();
+  if (!history.length) {
+   const empty = document.createElement("div");
+   empty.className = "library-empty";
+   empty.textContent = query ? "No matching packs in history." : "No ported packs saved yet.";
+   libraryList.appendChild(empty);
+   return;
+  }
+
+  for (const item of history) {
+   const row = document.createElement("div");
+   row.className = "library-card";
+
+   const left = document.createElement("div");
+   left.className = "library-card-left";
+
+   if (item.iconDataUrl) {
+    const thumb = document.createElement("img");
+    thumb.className = "library-thumb";
+    thumb.src = item.iconDataUrl;
+    thumb.alt = `${item.fileName} pack.png`;
+    left.appendChild(thumb);
+   }
+
+   const metaGroup = document.createElement("div");
+   metaGroup.className = "library-meta-group";
+
+   const title = document.createElement("div");
+   title.className = "library-pack-name";
+   title.textContent = item.fileName;
+
+   const sub = document.createElement("div");
+   sub.className = "library-pack-sub";
+   sub.textContent = `${item.sizeText} · Uploaded at ${item.uploadedAt}`;
+
+   metaGroup.append(title, sub);
+   left.appendChild(metaGroup);
+
+   const copyBtn = document.createElement("button");
+   copyBtn.type = "button";
+   copyBtn.className = "library-copy-btn";
+   copyBtn.textContent = "Copy JSON";
+   copyBtn.addEventListener("click", () => copyText(item.jsonText, copyBtn, "Copy JSON"));
+
+   row.append(left, copyBtn);
+   libraryList.appendChild(row);
+  }
+ }
+
  function switchPage(page) {
-  currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : "home";
+  currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : page === "library" ? "library" : "home";
   for (const btn of navButtons) {
    btn.classList.toggle("active", btn.dataset.page === currentPage);
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
   if (recolorLayout) recolorLayout.classList.toggle("hidden", currentPage !== "recolor");
   if (overlayLayout) overlayLayout.classList.toggle("hidden", currentPage !== "overlay");
+  if (libraryLayout) libraryLayout.classList.toggle("hidden", currentPage !== "library");
+  if (currentPage === "library") renderLibrary();
   updateButton();
  }
 
@@ -394,7 +517,7 @@
    if (rProgressStatus) rProgressStatus.textContent = "Preparing upload";
    if (rProgressFill) rProgressFill.style.width = "0%";
    if (rProgressTrack) rProgressTrack.setAttribute("aria-valuenow", "0");
-  } else {
+  } else if (targetMode === "home") {
    selectedFile = null;
    if (input) input.value = "";
    if (card) card.classList.add("hidden");
@@ -409,7 +532,7 @@
   }
 
   if (mainOutput) mainOutput.value = "";
-  if (copyMain) copyMain.textContent = "Copy";
+  if (copyMain) copyMain.textContent = "Copy JSON";
   if (modal) {
    modal.classList.add("hidden");
    modal.style.display = "";
@@ -464,6 +587,21 @@
   return formatJsonValue(rawMain);
  }
 
+ function savePortToLibrary(mainText, metaObj) {
+  if (!mainText || !metaObj) return;
+  const current = loadLibraryHistory();
+  const entry = {
+   id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+   fileName: metaObj.fileName || "pack.zip",
+   sizeText: metaObj.sizeText || "0 KB",
+   uploadedAt: metaObj.uploadedAt || formatUploadedTime(),
+   iconDataUrl: metaObj.iconDataUrl || null,
+   jsonText: mainText
+  };
+  saveLibraryHistory([entry, ...current]);
+  renderLibrary();
+ }
+
  function openResultsModal(payload) {
   if (resultsShown) return;
   resultsShown = true;
@@ -474,7 +612,12 @@
   if (mainOutput) mainOutput.value = mainText || "{}";
   if (copyMain) {
    copyMain.disabled = !mainText;
-   copyMain.textContent = "Copy";
+   copyMain.textContent = "Copy JSON";
+  }
+
+  if (mainText && lastJobMeta) {
+   savePortToLibrary(mainText, lastJobMeta);
+   lastJobMeta = null;
   }
 
   if (!mainText) {
@@ -602,6 +745,12 @@
   activeJob = true;
   resultsShown = false;
   seenLogs = 0;
+  lastJobMeta = {
+   fileName: file.name,
+   sizeText: formatSize(file.size),
+   uploadedAt: formatUploadedTime(),
+   iconDataUrl: null
+  };
   updateButton();
 
   if (remove) remove.disabled = true;
@@ -620,7 +769,12 @@
   setTarget(35, "Uploading 0/48");
 
   try {
-   const slimFile = await createSlimZip(file, extraFields.overlayType || null);
+   const [slimFile, iconDataUrl] = await Promise.all([
+    createSlimZip(file, extraFields.overlayType || null),
+    extractPackIcon1024(file)
+   ]);
+   if (lastJobMeta) lastJobMeta.iconDataUrl = iconDataUrl;
+
    const form = new FormData();
    form.append("pack", slimFile, slimFile.name);
    for (const [k, v] of Object.entries(extraFields)) {
@@ -733,6 +887,8 @@
   });
  }
 
+ librarySearch?.addEventListener("input", renderLibrary);
+
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
  zone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input?.click(); } });
@@ -838,9 +994,10 @@
 
  copyMain?.addEventListener("click", () => {
   if (!mainOutput?.value) return;
-  copyText(mainOutput.value, copyMain, "Copy");
+  copyText(mainOutput.value, copyMain, "Copy JSON");
  });
 
+ if (copyMain) copyMain.textContent = "Copy JSON";
  renderRecolorItems();
  setRecolorMode("tint");
  setOverlayMode("sky");
