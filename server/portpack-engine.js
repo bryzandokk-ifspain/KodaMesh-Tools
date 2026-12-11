@@ -10,10 +10,9 @@ const { generatePixelMeshGlb } = require('./systems/mesh-generator');
 const { runSkyOverlayOnly, runBlocksOverlayOnly } = require('./overlay-engine');
 
 const zstdCompressSync = zlib.zstdCompressSync;
-const zstdDecompressSync = zlib.zstdDecompressSync;
 
 // ============================================================
-// CONFIG (BLAST UPLOAD + SAFE 429 OPERATION POLL < 30s)
+// CONFIG (FAST PIPELINE + SAFE 429 OPERATION POLL < 30s)
 // ============================================================
 
 const VALID_SIZES = [16, 32, 64, 128, 256, 512];
@@ -22,13 +21,13 @@ const UPLOAD_CONCURRENCY = 24;
 const MAX_RETRIES = 3;
 const RETRY_BASE_DELAY = 200;
 
-const ASSET_POLL_INTERVAL = 250;
+const ASSET_POLL_INTERVAL = 220;
 const ASSET_POLL_ATTEMPTS = 160;
 
-const LUAU_POLL_INTERVAL = 250;
+const LUAU_POLL_INTERVAL = 220;
 const LUAU_POLL_ATTEMPTS = 150;
 
-const OPERATION_INQUIRY_MIN_INTERVAL = 220;
+const OPERATION_INQUIRY_MIN_INTERVAL = 210;
 let operationInquiryQueue = Promise.resolve();
 let nextOperationInquiryAt = 0;
 
@@ -310,7 +309,7 @@ async function processPackFromDownload(
 
     const modeOverlay = String(overlayType || '').trim().toLowerCase();
     if (modeOverlay === 'sky' || modeOverlay === 'blocks') {
-        await updateProgress(interaction, 20, `Running ${modeOverlay} overlay...`);
+        await updateProgress(interaction, 25, `Running ${modeOverlay} overlay...`);
         if (typeof interaction?.log === 'function') {
             interaction.log(`> Overlay mode: ${modeOverlay}`);
         }
@@ -379,7 +378,7 @@ async function processPackFromDownload(
     fs.mkdirSync(tempDir, { recursive: true });
 
     try {
-        await updateProgress(interaction, 22, 'Preparing textures & meshes...');
+        await updateProgress(interaction, 28, 'Preparing textures & meshes...');
         const directory = await unzipper.Open.buffer(normalizedZipBuffer);
 
         const filesByName = new Map();
@@ -426,8 +425,8 @@ async function processPackFromDownload(
                     try {
                         const rawBuf = await file.buffer();
                         const thumbBuf = await sharp(rawBuf)
-                            .resize(256, 170, { fit: 'cover', kernel: sharp.kernel.nearest })
-                            .png({ compressionLevel: 1 })
+                            .resize(240, 160, { fit: 'cover', kernel: sharp.kernel.nearest })
+                            .png({ compressionLevel: 0 })
                             .toBuffer();
                         skyPreviews[skyName] = `data:image/png;base64,${thumbBuf.toString('base64')}`;
                     } catch (_) {
@@ -435,6 +434,9 @@ async function processPackFromDownload(
                     }
                 })
             );
+            if (typeof interaction?.onPreviews === 'function') {
+                interaction.onPreviews(skyPreviews);
+            }
         }
         const foundSkyNames = Object.keys(foundSkyFiles);
 
@@ -529,7 +531,7 @@ async function processPackFromDownload(
                 await sharp(iconsPath)
                     .extract(crosshairCrop)
                     .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
-                    .png({ compressionLevel: 1 })
+                    .png({ compressionLevel: 0 })
                     .toFile(crosshairPath);
                 uploadJobs.push({
                     filePath: crosshairPath,
@@ -540,7 +542,7 @@ async function processPackFromDownload(
             }
         }
 
-        await updateProgress(interaction, 35, `Blasting ${uploadJobs.length} assets to Roblox...`);
+        await updateProgress(interaction, 35, `Uploading 0/${uploadJobs.length}`);
         if (typeof interaction?.log === 'function') {
             interaction.log(`> Uploading ${uploadJobs.length} assets simultaneously...`);
         }
@@ -610,7 +612,7 @@ async function processPackFromDownload(
                             kernel: sharp.kernel.lanczos3,
                             withoutEnlargement: false
                         })
-                        .png({ compressionLevel: 1, force: true })
+                        .png({ compressionLevel: 0, force: true })
                         .toFile(facePath);
 
                     const textureId = await uploadAsset(facePath, 'Image', `PortPack_${field}_${Date.now()}`);
@@ -731,7 +733,7 @@ async function createTexture(inputPath, outputPath) {
 
     await pipeline
         .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
-        .png({ compressionLevel: 1 })
+        .png({ compressionLevel: 0 })
         .toFile(outputPath);
 }
 
@@ -911,7 +913,7 @@ async function applyRecolorToPngFile(filePath, recolorCfg) {
     const outputPath = `${filePath}.recolor.tmp.png`;
     await sharp(data, {
         raw: { width: decoded.info.width, height: decoded.info.height, channels: 4 }
-    }).png({ compressionLevel: 1 }).toFile(outputPath);
+    }).png({ compressionLevel: 0 }).toFile(outputPath);
     fs.renameSync(outputPath, filePath);
 }
 
