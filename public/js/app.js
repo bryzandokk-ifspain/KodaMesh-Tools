@@ -501,23 +501,28 @@
 
   return new Promise((resolve, reject) => {
    let choosing = false;
-   for (const [index, option] of options.entries()) {
+   for (const [index, rawOption] of options.entries()) {
+    const option = typeof rawOption === "string"
+     ? { name: rawOption, preview: null }
+     : (rawOption || { name: "Sky", preview: null });
+    const optionName = option.name || ("Sky " + (index + 1));
+
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sky-option";
 
     const preview = document.createElement("img");
-    preview.alt = option.name + " preview";
+    preview.alt = optionName + " preview";
     preview.loading = "eager";
-    preview.src = option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    preview.src = option.preview || option.dataUrl || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
     preview.addEventListener("error", () => {
      preview.classList.add("preview-error");
-     preview.alt = "Preview unavailable: " + option.name;
+     preview.alt = "Preview unavailable: " + optionName;
     });
 
     const title = document.createElement("span");
     title.className = "sky-option-name";
-    title.textContent = option.name;
+    title.textContent = optionName;
 
     const action = document.createElement("span");
     action.className = "sky-option-action";
@@ -532,10 +537,10 @@
       await read(await fetch(api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-selection"), {
        method: "POST",
        headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({ skyName: option.name })
+       body: JSON.stringify({ skyName: optionName })
       }));
       if (skyModal) skyModal.classList.add("hidden");
-      resolve(option.name);
+      resolve(optionName);
      } catch (error) {
       choosing = false;
       button.disabled = false;
