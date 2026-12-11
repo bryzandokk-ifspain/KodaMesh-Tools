@@ -31,6 +31,66 @@
   "Skys"
  ];
 
+ const NEEDED_SUFFIXES = [
+  ...RECOLOR_ITEMS.filter(n => n !== "Skys").map(n => `assets/minecraft/textures/items/${n}`),
+  "assets/minecraft/textures/blocks/wool_colored_green.png",
+  "assets/minecraft/textures/blocks/wool_colored_blue.png",
+  "assets/minecraft/textures/blocks/wool_colored_orange.png",
+  "assets/minecraft/textures/blocks/wool_colored_gray.png",
+  "assets/minecraft/textures/blocks/wool_colored_cyan.png",
+  "assets/minecraft/textures/blocks/wool_colored_yellow.png",
+  "assets/minecraft/textures/blocks/wool_colored_purple.png",
+  "assets/minecraft/textures/blocks/wool_colored_red.png",
+  "assets/minecraft/textures/gui/icons.png",
+  "assets/minecraft/mcpatcher/sky/world0/cloud1.png",
+  "assets/minecraft/mcpatcher/sky/world0/cloud2.png",
+  "assets/minecraft/mcpatcher/sky/world0/starfield01.png",
+  "assets/minecraft/mcpatcher/sky/world0/starfield02.png",
+  "assets/minecraft/mcpatcher/sky/world0/starfield03.png",
+  "assets/minecraft/mcpatcher/sky/world0/starfield04.png",
+  "assets/minecraft/mcpatcher/sky/world0/skybox.png",
+  "assets/minecraft/mcpatcher/sky/world0/skybox1.png",
+  "assets/minecraft/mcpatcher/sky/world0/skybox2.png",
+  "assets/minecraft/mcpatcher/sky/world0/skybox3.png",
+  "assets/minecraft/mcpatcher/sky/world0/starfield.png"
+ ];
+
+ async function createSlimZip(file, overlayType = null) {
+  if (!window.JSZip) return file;
+  try {
+   const srcZip = await window.JSZip.loadAsync(file);
+   const outZip = new window.JSZip();
+   const mode = String(overlayType || "").toLowerCase();
+
+   const allowedList = mode === "sky"
+    ? NEEDED_SUFFIXES.filter(p => p.includes("/mcpatcher/sky/world0/"))
+    : mode === "blocks"
+     ? NEEDED_SUFFIXES.filter(p => p.includes("/textures/blocks/wool_colored_"))
+     : NEEDED_SUFFIXES;
+
+   const copyTasks = [];
+   srcZip.forEach((relPath, entry) => {
+    if (entry.dir) return;
+    const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+    const matchedSuffix = allowedList.find(s => norm === s || norm.endsWith("/" + s));
+    if (matchedSuffix) {
+     copyTasks.push(
+      entry.async("uint8array").then(data => {
+       outZip.file(matchedSuffix, data, { compression: "STORE" });
+      })
+     );
+    }
+   });
+
+   await Promise.all(copyTasks);
+   if (copyTasks.length === 0) return file;
+   const blob = await outZip.generateAsync({ type: "blob", compression: "STORE" });
+   return new File([blob], file.name, { type: "application/zip" });
+  } catch (_) {
+   return file;
+  }
+ }
+
  const navButtons = Array.from(document.querySelectorAll(".nav-button[data-page]"));
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
@@ -223,7 +283,7 @@
   if (progressLabelEl) progressLabelEl.textContent = clamped + "%";
   if (progressFillEl) {
    progressFillEl.style.width = clamped + "%";
-   progressFillEl.style.transition = "width 60ms linear";
+   progressFillEl.style.transition = "width 50ms linear";
   }
   if (progressTrackEl) progressTrackEl.setAttribute("aria-valuenow", String(clamped));
  }
@@ -239,7 +299,7 @@
   animTimer = null;
   if (shown >= target) return;
   const gap = target - shown;
-  const next = shown + Math.max(4, Math.ceil(gap / 2));
+  const next = shown + Math.max(5, Math.ceil(gap / 2));
   applyPercentDom(Math.min(target, next));
   if (shown < target) {
    animTimer = setTimeout(stepAnimate, 15);
@@ -498,7 +558,7 @@
    } catch (err) {
     if (err.status === 404 && notFoundRetries < 10) {
      notFoundRetries++;
-     await sleep(150);
+     await sleep(120);
      continue;
     }
     throw err;
@@ -549,12 +609,13 @@
   stopAnimTimer();
   shown = 0;
   target = 0;
-  applyPercentDom(12);
-  setTarget(15, "Uploading & processing...");
+  applyPercentDom(18);
+  setTarget(20, "Sending pack assets...");
 
   try {
+   const slimFile = await createSlimZip(file, extraFields.overlayType || null);
    const form = new FormData();
-   form.append("pack", file, file.name);
+   form.append("pack", slimFile, slimFile.name);
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
