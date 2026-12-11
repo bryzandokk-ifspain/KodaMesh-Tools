@@ -56,7 +56,8 @@
  ];
 
  async function createSlimZip(file, overlayType = null) {
-  if (!window.JSZip) return file;
+  if (!file || !window.JSZip) return file;
+  if (file.size <= 35 * 1048576) return file;
   try {
    const srcZip = await window.JSZip.loadAsync(file);
    const outZip = new window.JSZip();
@@ -283,7 +284,7 @@
   if (progressLabelEl) progressLabelEl.textContent = clamped + "%";
   if (progressFillEl) {
    progressFillEl.style.width = clamped + "%";
-   progressFillEl.style.transition = "width 50ms linear";
+   progressFillEl.style.transition = "width 40ms linear";
   }
   if (progressTrackEl) progressTrackEl.setAttribute("aria-valuenow", String(clamped));
  }
@@ -299,10 +300,10 @@
   animTimer = null;
   if (shown >= target) return;
   const gap = target - shown;
-  const next = shown + Math.max(5, Math.ceil(gap / 2));
+  const next = shown + Math.max(8, Math.ceil(gap / 2));
   applyPercentDom(Math.min(target, next));
   if (shown < target) {
-   animTimer = setTimeout(stepAnimate, 15);
+   animTimer = setTimeout(stepAnimate, 12);
   }
  }
 
@@ -315,7 +316,7 @@
    if (!label.includes(" • ")) progressStatusEl.textContent = label;
   }
   if (!animTimer && shown < target) {
-   animTimer = setTimeout(stepAnimate, 10);
+   animTimer = setTimeout(stepAnimate, 8);
   }
  }
 
@@ -494,7 +495,7 @@
   updateButton();
  }
 
- async function chooseSky(jobId, options) {
+ async function chooseSky(jobId, options, previewsMap = null) {
   if (!Array.isArray(options) || !options.length) throw new Error("No sky options were returned by the server.");
   if (skyOptions) skyOptions.replaceChildren();
   if (skyModal) skyModal.classList.remove("hidden");
@@ -503,7 +504,7 @@
    let choosing = false;
    for (const [index, rawOption] of options.entries()) {
     const option = typeof rawOption === "string"
-     ? { name: rawOption, preview: null }
+     ? { name: rawOption, preview: previewsMap?.[rawOption] || null }
      : (rawOption || { name: "Sky", preview: null });
     const optionName = option.name || ("Sky " + (index + 1));
 
@@ -514,7 +515,8 @@
     const preview = document.createElement("img");
     preview.alt = optionName + " preview";
     preview.loading = "eager";
-    preview.src = option.preview || option.dataUrl || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    const srcCandidate = option.preview || option.dataUrl || previewsMap?.[optionName] || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    preview.src = srcCandidate;
     preview.addEventListener("error", () => {
      preview.classList.add("preview-error");
      preview.alt = "Preview unavailable: " + optionName;
@@ -563,7 +565,7 @@
    } catch (err) {
     if (err.status === 404 && notFoundRetries < 10) {
      notFoundRetries++;
-     await sleep(120);
+     await sleep(100);
      continue;
     }
     throw err;
@@ -571,7 +573,7 @@
    const sawFinishLog = renderLogs(d.logs);
 
    if (d.status === "awaiting_sky_selection") {
-    await chooseSky(id, d.skyOptions || []);
+    await chooseSky(id, d.skyOptions || [], d.skyPreviews || d.previews || null);
     continue;
    }
 
@@ -587,7 +589,7 @@
 
    const pct = sawFinishLog ? 100 : (d.progress?.percent || 0);
    setTarget(pct, d.progress?.status || d.status);
-   await sleep(150);
+   await sleep(120);
   }
  }
 
@@ -614,8 +616,8 @@
   stopAnimTimer();
   shown = 0;
   target = 0;
-  applyPercentDom(18);
-  setTarget(20, "Sending pack assets...");
+  applyPercentDom(22);
+  setTarget(35, "Uploading 0/48");
 
   try {
    const slimFile = await createSlimZip(file, extraFields.overlayType || null);
