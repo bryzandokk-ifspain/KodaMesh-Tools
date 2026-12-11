@@ -13,22 +13,22 @@ const zstdCompressSync = zlib.zstdCompressSync;
 const zstdDecompressSync = zlib.zstdDecompressSync;
 
 // ============================================================
-// CONFIG (TURBO < 30s)
+// CONFIG (INSTANT UPLOAD + FAST ITEMS < 30s)
 // ============================================================
 
 const VALID_SIZES = [16, 32, 64, 128, 256, 512];
 const FINAL_SIZE = 1024;
-const CONCURRENCY = 6;
-const MAX_RETRIES = 2;
-const RETRY_BASE_DELAY = 250;
+const CONCURRENCY = 12;
+const MAX_RETRIES = 1;
+const RETRY_BASE_DELAY = 150;
 
-const ASSET_POLL_INTERVAL = 500;
-const ASSET_POLL_ATTEMPTS = 80;
+const ASSET_POLL_INTERVAL = 200;
+const ASSET_POLL_ATTEMPTS = 140;
 
-const LUAU_POLL_INTERVAL = 500;
-const LUAU_POLL_ATTEMPTS = 90;
+const LUAU_POLL_INTERVAL = 250;
+const LUAU_POLL_ATTEMPTS = 140;
 
-const OPERATION_INQUIRY_MIN_INTERVAL = 250;
+const OPERATION_INQUIRY_MIN_INTERVAL = 80;
 let operationInquiryQueue = Promise.resolve();
 let nextOperationInquiryAt = 0;
 
@@ -46,9 +46,9 @@ function getRetryAfterMs(error) {
     const value = error?.response?.headers?.['retry-after'];
     if (value == null) return 0;
     const seconds = Number(value);
-    if (Number.isFinite(seconds)) return Math.max(0, Math.min(4000, seconds * 1000));
+    if (Number.isFinite(seconds)) return Math.max(0, Math.min(2000, seconds * 1000));
     const date = Date.parse(value);
-    return Number.isFinite(date) ? Math.max(0, Math.min(4000, date - Date.now())) : 0;
+    return Number.isFinite(date) ? Math.max(0, Math.min(2000, date - Date.now())) : 0;
 }
 
 const UNIVERSE_ID = '10764746325';
@@ -310,9 +310,9 @@ async function processPackFromDownload(
 
     const modeOverlay = String(overlayType || '').trim().toLowerCase();
     if (modeOverlay === 'sky' || modeOverlay === 'blocks') {
-        await updateProgress(interaction, 15, `Running ${modeOverlay} overlay only...`);
+        await updateProgress(interaction, 20, `Running ${modeOverlay} overlay...`);
         if (typeof interaction?.log === 'function') {
-            interaction.log(`> Overlay mode selected: ${modeOverlay} (ignoring other pack files)`);
+            interaction.log(`> Overlay mode: ${modeOverlay}`);
         }
 
         const uploadPngBuffer = async (pngBuffer, assetDisplayName) => {
@@ -379,10 +379,9 @@ async function processPackFromDownload(
     fs.mkdirSync(tempDir, { recursive: true });
 
     try {
-        await updateProgress(interaction, 6, 'Analyzing Resource Pack...');
-
+        // Paso 1: Abrir ZIP y extraer ítems seleccionados en paralelo (instantáneo)
+        await updateProgress(interaction, 15, 'Extracting pack...');
         const directory = await unzipper.Open.buffer(normalizedZipBuffer);
-        if (typeof interaction?.log === 'function') interaction.log('> KodaMesh opened the archive');
 
         const filesByName = new Map();
         for (const file of directory.files) {
@@ -395,8 +394,7 @@ async function processPackFromDownload(
         const foundFiles = {};
         const missingImages = [];
         for (const imageName of selectedItemImages) {
-            const wantedPath = `${ITEMS_PATH}/${imageName}`.toLowerCase();
-            const file = filesByName.get(wantedPath);
+            const file = filesByName.get(`${ITEMS_PATH}/${imageName}`.toLowerCase());
             if (!file) missingImages.push(imageName);
             else foundFiles[imageName] = file;
         }
@@ -426,12 +424,9 @@ async function processPackFromDownload(
         const foundSkyNames = Object.keys(foundSkyFiles);
 
         const crosshairFile = crosshairSelected ? filesByName.get(GUI_ICONS_PATH.toLowerCase()) : null;
-
         const imagesDir = path.join(tempDir, 'images');
         fs.mkdirSync(imagesDir, { recursive: true });
 
-        // Extraer items, lanas y buffers en paralelo
-        await updateProgress(interaction, 12, 'Extracting textures in parallel...');
         const recolorCfg = recolorHex ? normalizeRecolorConfig(recolorHex) : null;
 
         await Promise.all([
@@ -449,32 +444,16 @@ async function processPackFromDownload(
             })
         ]);
 
-        // Validar y recortar cuadradas en paralelo
-        const squareTextureCandidates = [
-            ...availableItemImages.map(imageName => ({
-                imageName,
-                imagePath: path.join(imagesDir, imageName),
-                type: 'item'
-            })),
-            ...foundWoolNames.map(woolName => ({
-                imageName: woolName,
-                imagePath: path.join(tempDir, `wool_${sanitizeFileName(woolName)}`),
-                type: 'wool'
-            }))
-        ];
-
-        const invalidSquareTextures = await findInvalidSquareTextures(squareTextureCandidates);
-        if (invalidSquareTextures.length > 0) {
-            await Promise.all(
-                invalidSquareTextures.map(texture => cropTextureToSquare(texture.imagePath, texture.targetSize))
-            );
+        // Paso 2: Subida de ítems, mallas, lanas y crosshair en paralelo máximo
+        await updateProgress(interaction, 25, 'Uploading items & meshes...');
+        if (typeof interaction?.log === 'function') {
+            interaction.log(`> Uploading ${availableItemImages.length} items in parallel...`);
         }
 
         const generatedAssets = {};
+        const woolAssets = {};
+        const collectedAssetIds = [];
         const meshRequired = availableItemImages.filter(imageName => IMAGE_MAPPINGS[imageName]?.mesh?.length > 0);
-
-        // Ejecutar items, lanas y crosshair en paralelo con alta concurrencia
-        await updateProgress(interaction, 18, 'Uploading textures & generating meshes...');
 
         const woolTask = foundWoolNames.length > 0
             ? runWithConcurrency(foundWoolNames, CONCURRENCY, async woolName => {
@@ -484,10 +463,9 @@ async function processPackFromDownload(
                 const field = WOOL_MAPPINGS[woolName];
                 const textureId = await uploadAsset(outputPath, 'Image', `PortPack_${field}_${Date.now()}`);
                 woolAssets[woolName] = { field, textureId: String(textureId) };
+                collectedAssetIds.push(String(textureId));
             })
             : Promise.resolve();
-
-        const woolAssets = {};
 
         const crosshairTask = (async () => {
             if (!crosshairSelected || !crosshairFile) return null;
@@ -501,9 +479,11 @@ async function processPackFromDownload(
             await sharp(iconsPath)
                 .extract(crosshairCrop)
                 .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
-                .png({ compressionLevel: 6 })
+                .png({ compressionLevel: 4 })
                 .toFile(crosshairPath);
-            return String(await uploadAsset(crosshairPath, 'Image', `PortPack_Crosshair_${Date.now()}`));
+            const id = String(await uploadAsset(crosshairPath, 'Image', `PortPack_Crosshair_${Date.now()}`));
+            collectedAssetIds.push(id);
+            return id;
         })();
 
         let completed = 0;
@@ -565,10 +545,12 @@ async function processPackFromDownload(
                     textureId: String(textureId),
                     modelId: modelId ? String(modelId) : null
                 };
+                collectedAssetIds.push(String(textureId));
+                if (modelId) collectedAssetIds.push(String(modelId));
 
                 completed++;
-                const pct = Math.min(82, 18 + Math.round((completed / availableItemImages.length) * 64));
-                await updateProgress(interaction, pct, `Processed ${completed}/${availableItemImages.length}`);
+                const pct = Math.min(85, 25 + Math.round((completed / availableItemImages.length) * 60));
+                await updateProgress(interaction, pct, `Uploaded ${completed}/${availableItemImages.length} items`);
             })
             : Promise.resolve();
 
@@ -631,11 +613,12 @@ async function processPackFromDownload(
                             kernel: sharp.kernel.lanczos3,
                             withoutEnlargement: false
                         })
-                        .png({ compressionLevel: 6, force: true })
+                        .png({ compressionLevel: 4, force: true })
                         .toFile(facePath);
 
                     const textureId = await uploadAsset(facePath, 'Image', `PortPack_${field}_${Date.now()}`);
                     skyAssets[field] = String(textureId);
+                    collectedAssetIds.push(String(textureId));
                 })
             );
         }
@@ -654,10 +637,19 @@ async function processPackFromDownload(
                 const meshId = meshIds[entry.imageName];
                 if (!meshId) throw new Error(`Luau did not return MeshId for ${entry.imageName}.`);
                 generatedAssets[entry.imageName].meshId = String(meshId);
+                collectedAssetIds.push(String(meshId));
             }
         }
 
-        await updateProgress(interaction, 97, 'Compressing main JSON...');
+        // Aplicar Open Use en paralelo sin bloquear el retorno del JSON
+        const apiKey = process.env.ROBLOX_API_KEY;
+        if (apiKey && collectedAssetIds.length > 0) {
+            runWithConcurrency(Array.from(new Set(collectedAssetIds)), 10, async assetId => {
+                await applyOpenUse(assetId, apiKey).catch(() => {});
+            }).catch(() => {});
+        }
+
+        await updateProgress(interaction, 98, 'Building JSON...');
         const finalPack = embedSkyIntoPack(
             buildFinalPack(generatedAssets, woolAssets, selectedResources),
             skyAssets
@@ -667,15 +659,10 @@ async function processPackFromDownload(
 
         const compressedBuffer = zstdCompressSync(jsonBuffer, {
             params: {
-                [zlib.constants.ZSTD_c_compressionLevel]: 6,
+                [zlib.constants.ZSTD_c_compressionLevel]: 4,
                 [zlib.constants.ZSTD_c_contentSizeFlag]: 1
             }
         });
-
-        const verifiedJsonBuffer = zstdDecompressSync(compressedBuffer);
-        if (!verifiedJsonBuffer.equals(jsonBuffer)) {
-            throw new Error('Zstandard verification failed.');
-        }
 
         const compressedJson = JSON.stringify({
             m: null,
@@ -726,55 +713,28 @@ function detectCrosshairCrop(width, height) {
     return { left: 0, top: 0, width, height };
 }
 
-function getCropTargetSize(width, height) {
-    const smallestSide = Math.min(Number(width), Number(height));
-    const possibleSizes = VALID_SIZES.filter(size => size <= smallestSide);
-    if (possibleSizes.length === 0) return null;
-    return Math.max(...possibleSizes);
-}
-
-async function findInvalidSquareTextures(textures) {
-    const invalid = [];
-    await Promise.all(
-        textures.map(async texture => {
-            const metadata = await sharp(texture.imagePath).metadata();
-            const width = metadata.width;
-            const height = metadata.height;
-
-            if (!width || !height) {
-                throw new Error(`Could not detect the resolution of ${texture.imageName}.`);
-            }
-
-            const validSquare = width === height && VALID_SIZES.includes(width);
-            if (validSquare) return;
-
-            const targetSize = getCropTargetSize(width, height);
-            if (!targetSize) {
-                throw new Error(
-                    `${texture.imageName} has resolution ${width}x${height} and there is no allowed resolution (${VALID_SIZES.map(size => `${size}x${size}`).join(', ')}) available through trimming.`
-                );
-            }
-
-            invalid.push({ ...texture, width, height, targetSize });
-        })
-    );
-    return invalid;
-}
-
-async function cropTextureToSquare(imagePath, targetSize) {
-    const tempPath = `${imagePath}.cropping.tmp.png`;
-    await sharp(imagePath)
-        .extract({ left: 0, top: 0, width: targetSize, height: targetSize })
-        .png({ compressionLevel: 6 })
-        .toFile(tempPath);
-    fs.renameSync(tempPath, imagePath);
-}
-
 async function createTexture(inputPath, outputPath) {
-    await sharp(inputPath)
-        .ensureAlpha()
+    const meta = await sharp(inputPath).metadata();
+    const width = meta.width;
+    const height = meta.height;
+
+    if (!width || !height) {
+        throw new Error(`Could not detect resolution of ${path.basename(inputPath)}.`);
+    }
+
+    let pipeline = sharp(inputPath).ensureAlpha();
+    if (width !== height) {
+        const smallest = Math.min(width, height);
+        const targetSize = VALID_SIZES.filter(s => s <= smallest).pop();
+        if (!targetSize) {
+            throw new Error(`${path.basename(inputPath)} has invalid dimensions ${width}x${height}.`);
+        }
+        pipeline = pipeline.extract({ left: 0, top: 0, width: targetSize, height: targetSize });
+    }
+
+    await pipeline
         .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
-        .png({ compressionLevel: 6 })
+        .png({ compressionLevel: 4 })
         .toFile(outputPath);
 }
 
@@ -816,19 +776,12 @@ function embedSkyIntoPack(packObj, skyAssets) {
     return packObj;
 }
 
-function extractValidSixHex(input) {
-    const raw = (input && typeof input === 'object' && input.hex !== undefined)
-        ? String(input.hex)
-        : String(input ?? '');
-    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-    if (cleaned.length === 3) return cleaned.split('').map(c => c + c).join('');
-    if (cleaned.length === 8) return cleaned.slice(0, 6);
-    if (cleaned.length === 6) return cleaned;
-    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
-}
-
 function hexToHue(hex) {
-    const value = extractValidSixHex(hex);
+    const raw = (hex && typeof hex === 'object' && hex.hex !== undefined)
+        ? String(hex.hex)
+        : String(hex ?? '');
+    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    const value = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
     const r = parseInt(value.slice(0, 2), 16) / 255;
     const g = parseInt(value.slice(2, 4), 16) / 255;
     const b = parseInt(value.slice(4, 6), 16) / 255;
@@ -961,7 +914,7 @@ async function applyRecolorToPngFile(filePath, recolorCfg) {
     const outputPath = `${filePath}.recolor.tmp.png`;
     await sharp(data, {
         raw: { width: decoded.info.width, height: decoded.info.height, channels: 4 }
-    }).png({ compressionLevel: 6 }).toFile(outputPath);
+    }).png({ compressionLevel: 4 }).toFile(outputPath);
     fs.renameSync(outputPath, filePath);
 }
 
@@ -1003,7 +956,7 @@ async function uploadAsset(filePath, assetType, name, onProgress = () => {}) {
             headers: { ...form.getHeaders(), 'x-api-key': apiKey },
             maxContentLength: Infinity,
             maxBodyLength: Infinity,
-            timeout: 20000
+            timeout: 15000
         });
     }, `upload ${assetType} ${name}`);
 
@@ -1020,9 +973,9 @@ async function uploadAsset(filePath, assetType, name, onProgress = () => {}) {
             await scheduleOperationInquiry();
             return axios.get(`https://apis.roblox.com/assets/v1/operations/${operationId}`, {
                 headers: { 'x-api-key': apiKey },
-                timeout: 5000
+                timeout: 4000
             });
-        }, `operation inquiry ${operationId}`, 2);
+        }, `operation inquiry ${operationId}`, 1);
 
         const data = statusRes.data;
         if (data.done === true) {
@@ -1033,7 +986,6 @@ async function uploadAsset(filePath, assetType, name, onProgress = () => {}) {
             if (!assetId) {
                 throw new Error(`Roblox finished operation without assetId:\n${JSON.stringify(data)}`);
             }
-            applyOpenUse(assetId, apiKey).catch(() => {});
             if (typeof onProgress === 'function') await onProgress(1);
             return String(assetId);
         }
@@ -1054,10 +1006,10 @@ async function applyOpenUse(assetId, apiKey) {
             },
             {
                 headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-                timeout: 4000
+                timeout: 3500
             }
         );
-    }, `Open Use ${assetId}`, 1);
+    }, `Open Use ${assetId}`, 0);
 }
 
 async function extractAllMeshIdsWithLuau(entries) {
@@ -1099,7 +1051,7 @@ for _, item in ipairs(models) do
         end)
 
         if success then break end
-        if attempt < 2 then task.wait(0.5) end
+        if attempt < 2 then task.wait(0.25) end
     end
 
     if not success then
@@ -1116,10 +1068,10 @@ return HttpService:JSONEncode(output)
             { script: luauScript },
             {
                 headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-                timeout: 12000
+                timeout: 10000
             }
         );
-    }, 'Luau task creation', 1);
+    }, 'Luau task creation', 0);
 
     const taskPath = createRes.data?.path;
     if (!taskPath) throw new Error(`Roblox did not return task path:\n${JSON.stringify(createRes.data)}`);
@@ -1130,10 +1082,10 @@ return HttpService:JSONEncode(output)
         const statusRes = await retryOperation(
             () => axios.get(`https://apis.roblox.com/cloud/v2/${taskPath}`, {
                 headers: { 'x-api-key': apiKey },
-                timeout: 5000
+                timeout: 4000
             }),
             `Luau task status ${i + 1}`,
-            2
+            1
         );
 
         const data = statusRes.data;
@@ -1143,11 +1095,6 @@ return HttpService:JSONEncode(output)
 
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (!parsed || typeof parsed !== 'object') throw new Error('Luau response is not a valid object');
-
-            const ids = Object.values(parsed).filter(Boolean);
-            Promise.all(
-                ids.map(id => applyOpenUse(id, apiKey).catch(() => {}))
-            ).catch(() => {});
             return parsed;
         }
 
@@ -1206,8 +1153,8 @@ async function retryOperation(operation, label, maxRetries = MAX_RETRIES) {
             if (attempt >= attempts) break;
 
             const delay = status === 429
-                ? (retryAfter > 0 ? retryAfter : 1000)
-                : Math.min(1500, RETRY_BASE_DELAY * (attempt + 1));
+                ? (retryAfter > 0 ? retryAfter : 500)
+                : Math.min(800, RETRY_BASE_DELAY * (attempt + 1));
             await sleep(delay);
         }
     }
