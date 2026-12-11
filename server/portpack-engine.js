@@ -18,17 +18,17 @@ const zstdDecompressSync = zlib.zstdDecompressSync;
 
 const VALID_SIZES = [16, 32, 64, 128, 256, 512];
 const FINAL_SIZE = 1024;
-const CONCURRENCY = 2;
+const CONCURRENCY = 6;
 const MAX_RETRIES = 2;
-const RETRY_BASE_DELAY = 800;
+const RETRY_BASE_DELAY = 250;
 
-const ASSET_POLL_INTERVAL = 1500;
-const ASSET_POLL_ATTEMPTS = 180;
+const ASSET_POLL_INTERVAL = 400;
+const ASSET_POLL_ATTEMPTS = 225;
 
-const LUAU_POLL_INTERVAL = 1500;
-const LUAU_POLL_ATTEMPTS = 240;
+const LUAU_POLL_INTERVAL = 400;
+const LUAU_POLL_ATTEMPTS = 300;
 
-const OPERATION_INQUIRY_MIN_INTERVAL = 1000;
+const OPERATION_INQUIRY_MIN_INTERVAL = 250;
 let operationInquiryQueue = Promise.resolve();
 let nextOperationInquiryAt = 0;
 
@@ -1260,7 +1260,7 @@ for _, item in ipairs(models) do
         end)
 
         if success then break end
-        if attempt < 3 then task.wait(2) end
+        if attempt < 3 then task.wait(0.4) end
     end
 
     if not success then
@@ -1366,10 +1366,10 @@ async function retryOperation(operation, label, maxRetries = MAX_RETRIES) {
             const retryAfter = getRetryAfterMs(error);
             if (attempt >= attempts) break;
 
-            const exponentialDelay = Math.min(60000, 5000 * Math.pow(2, attempt));
+            const exponentialDelay = Math.min(4000, 800 * Math.pow(2, attempt));
             const delay = status === 429
-                ? (retryAfter > 0 ? retryAfter : exponentialDelay)
-                : Math.min(30000, RETRY_BASE_DELAY * Math.pow(2, attempt));
+                ? Math.min(5000, retryAfter > 0 ? retryAfter : exponentialDelay)
+                : Math.min(2000, RETRY_BASE_DELAY * Math.pow(2, attempt));
             await sleep(delay);
         }
     }
