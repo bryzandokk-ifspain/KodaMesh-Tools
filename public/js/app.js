@@ -2,96 +2,12 @@
  const config = window.KODAMESH_CONFIG || {};
  const API_BASE_URL = String(config.API_BASE_URL || "").replace(/\/$/, "");
  const $ = id => document.getElementById(id);
+
  const LIBRARY_STORAGE_KEY = "kodamesh_port_history_v1";
-
- const RECOLOR_ITEMS = [
-  "apple_golden.png",
-  "bow_pulling_0.png",
-  "bow_pulling_1.png",
-  "bow_pulling_2.png",
-  "bow_standby.png",
-  "diamond.png",
-  "diamond_sword.png",
-  "diamond_pickaxe.png",
-  "diamond_axe.png",
-  "emerald.png",
-  "ender_pearl.png",
-  "gold_sword.png",
-  "gold_pickaxe.png",
-  "gold_axe.png",
-  "iron_ingot.png",
-  "iron_sword.png",
-  "iron_pickaxe.png",
-  "iron_axe.png",
-  "wood_pickaxe.png",
-  "wood_sword.png",
-  "wood_axe.png",
-  "shears.png",
-  "potion_bottle_empty.png",
-  "fireball.png",
-  "Skys"
- ];
-
- const NEEDED_SUFFIXES = [
-  ...RECOLOR_ITEMS.filter(n => n !== "Skys").map(n => `assets/minecraft/textures/items/${n}`),
-  "assets/minecraft/textures/blocks/wool_colored_green.png",
-  "assets/minecraft/textures/blocks/wool_colored_blue.png",
-  "assets/minecraft/textures/blocks/wool_colored_orange.png",
-  "assets/minecraft/textures/blocks/wool_colored_gray.png",
-  "assets/minecraft/textures/blocks/wool_colored_cyan.png",
-  "assets/minecraft/textures/blocks/wool_colored_yellow.png",
-  "assets/minecraft/textures/blocks/wool_colored_purple.png",
-  "assets/minecraft/textures/blocks/wool_colored_red.png",
-  "assets/minecraft/textures/gui/icons.png",
-  "assets/minecraft/mcpatcher/sky/world0/cloud1.png",
-  "assets/minecraft/mcpatcher/sky/world0/cloud2.png",
-  "assets/minecraft/mcpatcher/sky/world0/starfield01.png",
-  "assets/minecraft/mcpatcher/sky/world0/starfield02.png",
-  "assets/minecraft/mcpatcher/sky/world0/starfield03.png",
-  "assets/minecraft/mcpatcher/sky/world0/starfield04.png",
-  "assets/minecraft/mcpatcher/sky/world0/skybox.png",
-  "assets/minecraft/mcpatcher/sky/world0/skybox1.png",
-  "assets/minecraft/mcpatcher/sky/world0/skybox2.png",
-  "assets/minecraft/mcpatcher/sky/world0/skybox3.png",
-  "assets/minecraft/mcpatcher/sky/world0/starfield.png"
- ];
-
- async function createSlimZip(file, overlayType = null) {
-  if (!file || !window.JSZip) return file;
-  if (file.size <= 35 * 1048576) return file;
-  try {
-   const srcZip = await window.JSZip.loadAsync(file);
-   const outZip = new window.JSZip();
-   const mode = String(overlayType || "").toLowerCase();
-
-   const allowedList = mode === "sky"
-    ? NEEDED_SUFFIXES.filter(p => p.includes("/mcpatcher/sky/world0/"))
-    : mode === "blocks"
-     ? NEEDED_SUFFIXES.filter(p => p.includes("/textures/blocks/wool_colored_"))
-     : NEEDED_SUFFIXES;
-
-   const copyTasks = [];
-   srcZip.forEach((relPath, entry) => {
-    if (entry.dir) return;
-    const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
-    const matchedSuffix = allowedList.find(s => norm === s || norm.endsWith("/" + s));
-    if (matchedSuffix) {
-     copyTasks.push(
-      entry.async("uint8array").then(data => {
-       outZip.file(matchedSuffix, data, { compression: "STORE" });
-      })
-     );
-    }
-   });
-
-   await Promise.all(copyTasks);
-   if (copyTasks.length === 0) return file;
-   const blob = await outZip.generateAsync({ type: "blob", compression: "STORE" });
-   return new File([blob], file.name, { type: "application/zip" });
-  } catch (_) {
-   return file;
-  }
- }
+ const libraryLayout = $("library-layout");
+ const librarySearch = $("library-search");
+ const libraryList = $("library-list");
+ let lastJobMeta = null;
 
  async function extractPackIcon1024(file) {
   if (!file || !window.JSZip) return null;
@@ -108,7 +24,6 @@
    if (!targetEntry) return null;
    const blob = await targetEntry.async("blob");
    const objectUrl = URL.createObjectURL(blob);
-
    try {
     const img = await new Promise((resolve, reject) => {
      const image = new Image();
@@ -116,7 +31,6 @@
      image.onerror = reject;
      image.src = objectUrl;
     });
-
     const canvas = document.createElement("canvas");
     canvas.width = 1024;
     canvas.height = 1024;
@@ -153,13 +67,100 @@
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
  }
 
+ function savePortToLibrary(mainText, metaObj) {
+  if (!mainText || !metaObj) return;
+  const current = loadLibraryHistory();
+  const entry = {
+   id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+   fileName: metaObj.fileName || "pack.zip",
+   sizeText: metaObj.sizeText || "0 KB",
+   uploadedAt: metaObj.uploadedAt || formatUploadedTime(),
+   iconDataUrl: metaObj.iconDataUrl || null,
+   jsonText: mainText
+  };
+  saveLibraryHistory([entry, ...current]);
+  renderLibrary();
+ }
+
+ function renderLibrary() {
+  if (!libraryList) return;
+  const query = String(librarySearch?.value || "").trim().toLowerCase();
+  const history = loadLibraryHistory().filter(item =>
+   !query || String(item.fileName || "").toLowerCase().includes(query)
+  );
+  libraryList.replaceChildren();
+  if (!history.length) {
+   const empty = document.createElement("div");
+   empty.className = "library-empty";
+   empty.textContent = query ? "No matching packs in history." : "No ported packs saved yet.";
+   libraryList.appendChild(empty);
+   return;
+  }
+  for (const item of history) {
+   const row = document.createElement("div");
+   row.className = "library-card";
+   const left = document.createElement("div");
+   left.className = "library-card-left";
+   if (item.iconDataUrl) {
+    const thumb = document.createElement("img");
+    thumb.className = "library-thumb";
+    thumb.src = item.iconDataUrl;
+    thumb.alt = `${item.fileName} pack.png`;
+    left.appendChild(thumb);
+   }
+   const metaGroup = document.createElement("div");
+   metaGroup.className = "library-meta-group";
+   const title = document.createElement("div");
+   title.className = "library-pack-name";
+   title.textContent = item.fileName;
+   const sub = document.createElement("div");
+   sub.className = "library-pack-sub";
+   sub.textContent = `${item.sizeText} · Uploaded at ${item.uploadedAt}`;
+   metaGroup.append(title, sub);
+   left.appendChild(metaGroup);
+   const copyBtn = document.createElement("button");
+   copyBtn.type = "button";
+   copyBtn.className = "library-copy-btn";
+   copyBtn.textContent = "Copy JSON";
+   copyBtn.addEventListener("click", () => copyText(item.jsonText, copyBtn, "Copy JSON"));
+   row.append(left, copyBtn);
+   libraryList.appendChild(row);
+  }
+ }
+
+
+ const RECOLOR_ITEMS = [
+  "apple_golden.png",
+  "bow_pulling_0.png",
+  "bow_pulling_1.png",
+  "bow_pulling_2.png",
+  "bow_standby.png",
+  "diamond.png",
+  "diamond_sword.png",
+  "diamond_pickaxe.png",
+  "diamond_axe.png",
+  "emerald.png",
+  "ender_pearl.png",
+  "gold_sword.png",
+  "gold_pickaxe.png",
+  "gold_axe.png",
+  "iron_ingot.png",
+  "iron_sword.png",
+  "iron_pickaxe.png",
+  "iron_axe.png",
+  "wood_pickaxe.png",
+  "wood_sword.png",
+  "wood_axe.png",
+  "shears.png",
+  "potion_bottle_empty.png",
+  "fireball.png",
+  "Skys"
+ ];
+
  const navButtons = Array.from(document.querySelectorAll(".nav-button[data-page]"));
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
  const overlayLayout = $("overlay-layout");
- const libraryLayout = $("library-layout");
- const librarySearch = $("library-search");
- const libraryList = $("library-list");
 
  const modal = $("results-modal");
  const closeResults = $("close-results");
@@ -243,7 +244,6 @@
  let selectedFile = null;
  let recolorFile = null;
  let overlayFile = null;
- let lastJobMeta = null;
  let recolorMode = "tint";
  let overlayMode = "sky";
  let recolorHex = "#ffffff";
@@ -255,6 +255,7 @@
  let target = 0;
  let animTimer = null;
  let seenLogs = 0;
+ let seenPreviews = 0;
  let resultsShown = false;
 
  const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -263,9 +264,15 @@
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
-  if (port) port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
-  if (rRunButton) rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
-  if (oRunButton) oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
+  if (port) {
+   port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
+  }
+  if (rRunButton) {
+   rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
+  }
+  if (oRunButton) {
+   oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
+  }
  }
 
  function activeUi() {
@@ -305,65 +312,11 @@
   };
  }
 
- function renderLibrary() {
-  if (!libraryList) return;
-  const query = String(librarySearch?.value || "").trim().toLowerCase();
-  const history = loadLibraryHistory().filter(item =>
-   !query || String(item.fileName || "").toLowerCase().includes(query)
-  );
-
-  libraryList.replaceChildren();
-  if (!history.length) {
-   const empty = document.createElement("div");
-   empty.className = "library-empty";
-   empty.textContent = query ? "No matching packs in history." : "No ported packs saved yet.";
-   libraryList.appendChild(empty);
-   return;
-  }
-
-  for (const item of history) {
-   const row = document.createElement("div");
-   row.className = "library-card";
-
-   const left = document.createElement("div");
-   left.className = "library-card-left";
-
-   if (item.iconDataUrl) {
-    const thumb = document.createElement("img");
-    thumb.className = "library-thumb";
-    thumb.src = item.iconDataUrl;
-    thumb.alt = `${item.fileName} pack.png`;
-    left.appendChild(thumb);
-   }
-
-   const metaGroup = document.createElement("div");
-   metaGroup.className = "library-meta-group";
-
-   const title = document.createElement("div");
-   title.className = "library-pack-name";
-   title.textContent = item.fileName;
-
-   const sub = document.createElement("div");
-   sub.className = "library-pack-sub";
-   sub.textContent = `${item.sizeText} · Uploaded at ${item.uploadedAt}`;
-
-   metaGroup.append(title, sub);
-   left.appendChild(metaGroup);
-
-   const copyBtn = document.createElement("button");
-   copyBtn.type = "button";
-   copyBtn.className = "library-copy-btn";
-   copyBtn.textContent = "Copy JSON";
-   copyBtn.addEventListener("click", () => copyText(item.jsonText, copyBtn, "Copy JSON"));
-
-   row.append(left, copyBtn);
-   libraryList.appendChild(row);
-  }
- }
-
  function switchPage(page) {
   currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : page === "library" ? "library" : "home";
-  for (const btn of navButtons) {
+  librarySearch?.addEventListener("input", renderLibrary);
+
+ for (const btn of navButtons) {
    btn.classList.toggle("active", btn.dataset.page === currentPage);
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
@@ -400,6 +353,31 @@
   terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
  }
 
+ function logPreview(skyName, src) {
+  const { terminalOutputEl } = activeUi();
+  if (!terminalOutputEl || !src) return;
+  const wrap = document.createElement("div");
+  wrap.className = "terminal-line";
+  wrap.style.marginTop = "6px";
+
+  const caption = document.createElement("div");
+  caption.textContent = `> Sky preview: ${skyName}`;
+
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = `${skyName} preview`;
+  img.style.display = "block";
+  img.style.maxWidth = "220px";
+  img.style.maxHeight = "140px";
+  img.style.marginTop = "4px";
+  img.style.borderRadius = "8px";
+  img.style.border = "1px solid #cbd5e1";
+
+  wrap.append(caption, img);
+  terminalOutputEl.appendChild(wrap);
+  terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
+ }
+
  function applyPercentDom(p) {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
   shown = clamped;
@@ -407,7 +385,7 @@
   if (progressLabelEl) progressLabelEl.textContent = clamped + "%";
   if (progressFillEl) {
    progressFillEl.style.width = clamped + "%";
-   progressFillEl.style.transition = "width 40ms linear";
+   progressFillEl.style.transition = "width 120ms ease-out";
   }
   if (progressTrackEl) progressTrackEl.setAttribute("aria-valuenow", String(clamped));
  }
@@ -423,10 +401,11 @@
   animTimer = null;
   if (shown >= target) return;
   const gap = target - shown;
-  const next = shown + Math.max(8, Math.ceil(gap / 2));
+  const next = shown + (gap > 25 ? 5 : gap > 10 ? 2 : 1);
   applyPercentDom(Math.min(target, next));
   if (shown < target) {
-   animTimer = setTimeout(stepAnimate, 12);
+   const delay = gap > 25 ? 25 : gap > 10 ? 45 : 70;
+   animTimer = setTimeout(stepAnimate, delay);
   }
  }
 
@@ -439,7 +418,7 @@
    if (!label.includes(" • ")) progressStatusEl.textContent = label;
   }
   if (!animTimer && shown < target) {
-   animTimer = setTimeout(stepAnimate, 8);
+   animTimer = setTimeout(stepAnimate, 20);
   }
  }
 
@@ -492,6 +471,7 @@
   shown = 0;
   target = 0;
   seenLogs = 0;
+  seenPreviews = 0;
 
   if (targetMode === "overlay") {
    overlayFile = null;
@@ -517,7 +497,7 @@
    if (rProgressStatus) rProgressStatus.textContent = "Preparing upload";
    if (rProgressFill) rProgressFill.style.width = "0%";
    if (rProgressTrack) rProgressTrack.setAttribute("aria-valuenow", "0");
-  } else if (targetMode === "home") {
+  } else {
    selectedFile = null;
    if (input) input.value = "";
    if (card) card.classList.add("hidden");
@@ -532,7 +512,6 @@
   }
 
   if (mainOutput) mainOutput.value = "";
-  if (copyMain) copyMain.textContent = "Copy JSON";
   if (modal) {
    modal.classList.add("hidden");
    modal.style.display = "";
@@ -575,6 +554,16 @@
   return finishedLogSeen;
  }
 
+ function renderPreviews(previews) {
+  if (!Array.isArray(previews)) return;
+  for (const item of previews.slice(seenPreviews)) {
+   if (item && (item.src || item.dataUrl || item.url)) {
+    logPreview(item.name || "sky.png", item.src || item.dataUrl || item.url);
+   }
+  }
+  seenPreviews = previews.length;
+ }
+
  function formatJsonValue(v) {
   if (typeof v === "string") return v.trim();
   if (v && typeof v === "object") return JSON.stringify(v, null, 2);
@@ -587,21 +576,6 @@
   return formatJsonValue(rawMain);
  }
 
- function savePortToLibrary(mainText, metaObj) {
-  if (!mainText || !metaObj) return;
-  const current = loadLibraryHistory();
-  const entry = {
-   id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-   fileName: metaObj.fileName || "pack.zip",
-   sizeText: metaObj.sizeText || "0 KB",
-   uploadedAt: metaObj.uploadedAt || formatUploadedTime(),
-   iconDataUrl: metaObj.iconDataUrl || null,
-   jsonText: mainText
-  };
-  saveLibraryHistory([entry, ...current]);
-  renderLibrary();
- }
-
  function openResultsModal(payload) {
   if (resultsShown) return;
   resultsShown = true;
@@ -609,10 +583,11 @@
 
   const mainText = extractMainOutput(payload);
 
-  if (mainOutput) mainOutput.value = mainText || "{}";
+  if (mainOutput) {
+   mainOutput.value = mainText || "{}";
+  }
   if (copyMain) {
    copyMain.disabled = !mainText;
-   copyMain.textContent = "Copy JSON";
   }
 
   if (mainText && lastJobMeta) {
@@ -638,36 +613,36 @@
   updateButton();
  }
 
- async function chooseSky(jobId, options, previewsMap = null) {
+ async function chooseSky(jobId, options) {
   if (!Array.isArray(options) || !options.length) throw new Error("No sky options were returned by the server.");
+  for (const [index, option] of options.entries()) {
+   logPreview(
+    option.name || `sky_${index + 1}.png`,
+    option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index)
+   );
+  }
   if (skyOptions) skyOptions.replaceChildren();
   if (skyModal) skyModal.classList.remove("hidden");
 
   return new Promise((resolve, reject) => {
    let choosing = false;
-   for (const [index, rawOption] of options.entries()) {
-    const option = typeof rawOption === "string"
-     ? { name: rawOption, preview: previewsMap?.[rawOption] || null }
-     : (rawOption || { name: "Sky", preview: null });
-    const optionName = option.name || ("Sky " + (index + 1));
-
+   for (const [index, option] of options.entries()) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sky-option";
 
     const preview = document.createElement("img");
-    preview.alt = optionName + " preview";
+    preview.alt = option.name + " preview";
     preview.loading = "eager";
-    const srcCandidate = option.preview || option.dataUrl || previewsMap?.[optionName] || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
-    preview.src = srcCandidate;
+    preview.src = option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
     preview.addEventListener("error", () => {
      preview.classList.add("preview-error");
-     preview.alt = "Preview unavailable: " + optionName;
+     preview.alt = "Preview unavailable: " + option.name;
     });
 
     const title = document.createElement("span");
     title.className = "sky-option-name";
-    title.textContent = optionName;
+    title.textContent = option.name;
 
     const action = document.createElement("span");
     action.className = "sky-option-action";
@@ -682,10 +657,10 @@
       await read(await fetch(api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-selection"), {
        method: "POST",
        headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({ skyName: optionName })
+       body: JSON.stringify({ skyName: option.name })
       }));
       if (skyModal) skyModal.classList.add("hidden");
-      resolve(optionName);
+      resolve(option.name);
      } catch (error) {
       choosing = false;
       button.disabled = false;
@@ -706,22 +681,24 @@
     d = await read(await fetch(api("/api/jobs/" + encodeURIComponent(id))));
     notFoundRetries = 0;
    } catch (err) {
-    if (err.status === 404 && notFoundRetries < 10) {
+    if (err.status === 404 && notFoundRetries < 8) {
      notFoundRetries++;
-     await sleep(100);
+     await sleep(900);
      continue;
     }
     throw err;
    }
    const sawFinishLog = renderLogs(d.logs);
+   renderPreviews(d.skyPreviews || d.previews);
 
    if (d.status === "awaiting_sky_selection") {
-    await chooseSky(id, d.skyOptions || [], d.skyPreviews || d.previews || null);
+    await chooseSky(id, d.skyOptions || []);
     continue;
    }
 
    if (d.status === "completed") {
     renderLogs(d.logs);
+    renderPreviews(d.skyPreviews || d.previews);
     forceCompleteProgress();
     return d;
    }
@@ -732,7 +709,7 @@
 
    const pct = sawFinishLog ? 100 : (d.progress?.percent || 0);
    setTarget(pct, d.progress?.status || d.status);
-   await sleep(120);
+   await sleep(500);
   }
  }
 
@@ -745,6 +722,7 @@
   activeJob = true;
   resultsShown = false;
   seenLogs = 0;
+  seenPreviews = 0;
   lastJobMeta = {
    fileName: file.name,
    sizeText: formatSize(file.size),
@@ -760,23 +738,18 @@
   const { terminalEl, terminalOutputEl, terminalStateEl } = activeUi();
   if (terminalEl) terminalEl.classList.remove("hidden");
   if (terminalOutputEl) terminalOutputEl.replaceChildren();
-  if (terminalStateEl) terminalStateEl.textContent = "RUNNING";
+  if (terminalStateEl) terminalStateEl.textContent = "UPLOADING";
 
   stopAnimTimer();
   shown = 0;
   target = 0;
-  applyPercentDom(22);
-  setTarget(35, "Uploading 0/48");
+  applyPercentDom(1);
+  setTarget(2, "Uploading resource pack");
 
   try {
-   const [slimFile, iconDataUrl] = await Promise.all([
-    createSlimZip(file, extraFields.overlayType || null),
-    extractPackIcon1024(file)
-   ]);
-   if (lastJobMeta) lastJobMeta.iconDataUrl = iconDataUrl;
-
+   if (lastJobMeta) lastJobMeta.iconDataUrl = await extractPackIcon1024(file);
    const form = new FormData();
-   form.append("pack", slimFile, slimFile.name);
+   form.append("pack", file, file.name);
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
@@ -835,8 +808,12 @@
 
  function setRecolorMode(mode) {
   recolorMode = mode === "accent_shift" ? "accent_shift" : "tint";
-  if (rModeLabel) rModeLabel.textContent = recolorMode === "accent_shift" ? "Accent shift" : "Tint";
-  for (const opt of rModeOptions) opt.classList.toggle("selected", opt.dataset.mode === recolorMode);
+  if (rModeLabel) {
+   rModeLabel.textContent = recolorMode === "accent_shift" ? "Accent shift" : "Tint";
+  }
+  for (const opt of rModeOptions) {
+   opt.classList.toggle("selected", opt.dataset.mode === recolorMode);
+  }
   if (rModeMenu) rModeMenu.classList.add("hidden");
   if (rModeToggle) rModeToggle.setAttribute("aria-expanded", "false");
   if (rModeChevron) rModeChevron.classList.remove("open");
@@ -844,8 +821,12 @@
 
  function setOverlayMode(mode) {
   overlayMode = mode === "blocks" ? "blocks" : "sky";
-  if (oModeLabel) oModeLabel.textContent = overlayMode === "blocks" ? "Blocks" : "Sky";
-  for (const opt of oModeOptions) opt.classList.toggle("selected", opt.dataset.overlayMode === overlayMode);
+  if (oModeLabel) {
+   oModeLabel.textContent = overlayMode === "blocks" ? "Blocks" : "Sky";
+  }
+  for (const opt of oModeOptions) {
+   opt.classList.toggle("selected", opt.dataset.overlayMode === overlayMode);
+  }
   if (oModeMenu) oModeMenu.classList.add("hidden");
   if (oModeToggle) oModeToggle.setAttribute("aria-expanded", "false");
   if (oModeChevron) oModeChevron.classList.remove("open");
@@ -887,11 +868,11 @@
   });
  }
 
- librarySearch?.addEventListener("input", renderLibrary);
-
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
- zone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input?.click(); } });
+ zone?.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input?.click(); }
+ });
  input?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "home"));
  remove?.addEventListener("click", () => reset("home"));
  ["dragenter", "dragover"].forEach(t => zone?.addEventListener(t, e => { e.preventDefault(); zone.classList.add("dragover"); }));
@@ -901,7 +882,9 @@
 
  rBrowse?.addEventListener("click", e => { e.stopPropagation(); rInput?.click(); });
  rZone?.addEventListener("click", () => rInput?.click());
- rZone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rInput?.click(); } });
+ rZone?.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rInput?.click(); }
+ });
  rInput?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "recolor"));
  rRemove?.addEventListener("click", () => reset("recolor"));
  ["dragenter", "dragover"].forEach(t => rZone?.addEventListener(t, e => { e.preventDefault(); rZone.classList.add("dragover"); }));
@@ -910,7 +893,9 @@
 
  oBrowse?.addEventListener("click", e => { e.stopPropagation(); oInput?.click(); });
  oZone?.addEventListener("click", () => oInput?.click());
- oZone?.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oInput?.click(); } });
+ oZone?.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oInput?.click(); }
+ });
  oInput?.addEventListener("change", e => setFileForMode(e.target.files?.[0], "overlay"));
  oRemove?.addEventListener("click", () => reset("overlay"));
  ["dragenter", "dragover"].forEach(t => oZone?.addEventListener(t, e => { e.preventDefault(); oZone.classList.add("dragover"); }));
@@ -925,7 +910,9 @@
   rModeChevron?.classList.toggle("open", opening);
  });
 
- for (const opt of rModeOptions) opt.addEventListener("click", () => setRecolorMode(opt.dataset.mode));
+ for (const opt of rModeOptions) {
+  opt.addEventListener("click", () => setRecolorMode(opt.dataset.mode));
+ }
 
  oModeToggle?.addEventListener("click", () => {
   if (!oModeMenu) return;
@@ -935,18 +922,24 @@
   oModeChevron?.classList.toggle("open", opening);
  });
 
- for (const opt of oModeOptions) opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
+ for (const opt of oModeOptions) {
+  opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
+ }
 
  document.addEventListener("click", e => {
-  if (rModeMenu && !rModeMenu.classList.contains("hidden") && !rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
-   rModeMenu.classList.add("hidden");
-   rModeToggle?.setAttribute("aria-expanded", "false");
-   rModeChevron?.classList.remove("open");
+  if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
+   if (!rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
+    rModeMenu.classList.add("hidden");
+    rModeToggle?.setAttribute("aria-expanded", "false");
+    rModeChevron?.classList.remove("open");
+   }
   }
-  if (oModeMenu && !oModeMenu.classList.contains("hidden") && !oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
-   oModeMenu.classList.add("hidden");
-   oModeToggle?.setAttribute("aria-expanded", "false");
-   oModeChevron?.classList.remove("open");
+  if (oModeMenu && !oModeMenu.classList.contains("hidden")) {
+   if (!oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
+    oModeMenu.classList.add("hidden");
+    oModeToggle?.setAttribute("aria-expanded", "false");
+    oModeChevron?.classList.remove("open");
+   }
   }
  });
 
@@ -994,10 +987,9 @@
 
  copyMain?.addEventListener("click", () => {
   if (!mainOutput?.value) return;
-  copyText(mainOutput.value, copyMain, "Copy JSON");
+  copyText(mainOutput.value, copyMain, "Copy Main JSON");
  });
 
- if (copyMain) copyMain.textContent = "Copy JSON";
  renderRecolorItems();
  setRecolorMode("tint");
  setOverlayMode("sky");
