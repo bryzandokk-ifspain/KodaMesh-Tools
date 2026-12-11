@@ -13,20 +13,43 @@ const zstdCompressSync = zlib.zstdCompressSync;
 const zstdDecompressSync = zlib.zstdDecompressSync;
 
 // ============================================================
-// CONFIG (BLAST UPLOAD + PARALLEL POLL < 30s)
+// CONFIG (BLAST UPLOAD + SAFE 429 OPERATION POLL < 30s)
 // ============================================================
 
 const VALID_SIZES = [16, 32, 64, 128, 256, 512];
 const FINAL_SIZE = 256;
 const UPLOAD_CONCURRENCY = 24;
-const MAX_RETRIES = 1;
-const RETRY_BASE_DELAY = 120;
+const MAX_RETRIES = 3;
+const RETRY_BASE_DELAY = 200;
 
-const ASSET_POLL_INTERVAL = 180;
+const ASSET_POLL_INTERVAL = 250;
 const ASSET_POLL_ATTEMPTS = 160;
 
-const LUAU_POLL_INTERVAL = 200;
+const LUAU_POLL_INTERVAL = 250;
 const LUAU_POLL_ATTEMPTS = 150;
+
+const OPERATION_INQUIRY_MIN_INTERVAL = 220;
+let operationInquiryQueue = Promise.resolve();
+let nextOperationInquiryAt = 0;
+
+function scheduleOperationInquiry() {
+    const scheduled = operationInquiryQueue.then(async () => {
+        const wait = Math.max(0, nextOperationInquiryAt - Date.now());
+        if (wait > 0) await sleep(wait);
+        nextOperationInquiryAt = Date.now() + OPERATION_INQUIRY_MIN_INTERVAL;
+    });
+    operationInquiryQueue = scheduled.catch(() => {});
+    return scheduled;
+}
+
+function getRetryAfterMs(error) {
+    const value = error?.response?.headers?.['retry-after'];
+    if (value == null) return 0;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds)) return Math.max(0, Math.min(5000, seconds * 1000));
+    const date = Date.parse(value);
+    return Number.isFinite(date) ? Math.max(0, Math.min(5000, date - Date.now())) : 0;
+}
 
 const UNIVERSE_ID = '10764746325';
 const PLACE_ID = '113531224892646';
@@ -408,7 +431,6 @@ async function processPackFromDownload(
         const generatedAssets = {};
         const woolAssets = {};
 
-        // 1) Preparar todos los ítems, sus texturas y sus .glb en paralelo total
         await Promise.all([
             ...availableItemImages.map(async imageName => {
                 const buffer = await foundFiles[imageName].buffer();
@@ -502,7 +524,6 @@ async function processPackFromDownload(
             }
         }
 
-        // 2) Ráfaga masiva: dispara TODAS las peticiones POST a Roblox a la vez y espera su operación en paralelo
         await updateProgress(interaction, 35, `Blasting ${uploadJobs.length} assets to Roblox...`);
         if (typeof interaction?.log === 'function') {
             interaction.log(`> Uploading ${uploadJobs.length} assets simultaneously...`);
@@ -520,7 +541,6 @@ async function processPackFromDownload(
             await updateProgress(interaction, pct, `Uploaded ${uploadedCount}/${uploadJobs.length}`);
         });
 
-        // Sky selection & upload
         const skyAssets = {};
         let selectedSkyName = null;
         if (skySelected && foundSkyNames.length > 0) {
@@ -931,11 +951,12 @@ async function uploadAsset(filePath, assetType, name) {
         await sleep(ASSET_POLL_INTERVAL);
 
         const statusRes = await retryOperation(async () => {
+            await scheduleOperationInquiry();
             return axios.get(`https://apis.roblox.com/assets/v1/operations/${operationId}`, {
                 headers: { 'x-api-key': apiKey },
-                timeout: 4000
+                timeout: 4500
             });
-        }, `operation inquiry ${operationId}`, 1);
+        }, `operation inquiry ${operationId}`, 3);
 
         const data = statusRes.data;
         if (data.done === true) {
@@ -1021,10 +1042,13 @@ return HttpService:JSONEncode(output)
     for (let i = 0; i < LUAU_POLL_ATTEMPTS; i++) {
         await sleep(LUAU_POLL_INTERVAL);
 
-        const statusRes = await axios.get(`https://apis.roblox.com/cloud/v2/${taskPath}`, {
-            headers: { 'x-api-key': apiKey },
-            timeout: 4000
-        });
+        const statusRes = await retryOperation(async () => {
+            await scheduleOperationInquiry();
+            return axios.get(`https://apis.roblox.com/cloud/v2/${taskPath}`, {
+                headers: { 'x-api-key': apiKey },
+                timeout: 4500
+            });
+        }, `Luau task status ${i + 1}`, 2);
 
         const data = statusRes.data;
         if (data?.state === 'COMPLETE') {
@@ -1085,9 +1109,9 @@ async function retryOperation(operation, label, maxRetries = MAX_RETRIES) {
             lastError = error;
             if (attempt >= attempts) break;
             const status = error?.response?.status;
-            const retryAfter = Number(error?.response?.headers?.['retry-after']) * 1000;
+            const retryAfter = getRetryAfterMs(error);
             const delay = status === 429
-                ? (Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(2000, retryAfter) : 400)
+                ? (retryAfter > 0 ? retryAfter : Math.min(3500, 1100 * (attempt + 1)))
                 : RETRY_BASE_DELAY * (attempt + 1);
             await sleep(delay);
         }
