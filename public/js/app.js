@@ -128,7 +128,6 @@
   }
  }
 
-
  const RECOLOR_ITEMS = [
   "apple_golden.png",
   "bow_pulling_0.png",
@@ -314,9 +313,7 @@
 
  function switchPage(page) {
   currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : page === "library" ? "library" : "home";
-  librarySearch?.addEventListener("input", renderLibrary);
-
- for (const btn of navButtons) {
+  for (const btn of navButtons) {
    btn.classList.toggle("active", btn.dataset.page === currentPage);
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
@@ -861,6 +858,8 @@
   }
  }
 
+ librarySearch?.addEventListener("input", renderLibrary);
+
  for (const btn of navButtons) {
   btn.addEventListener("click", () => {
    if (btn.disabled || activeJob) return;
@@ -916,87 +915,4 @@
 
  oModeToggle?.addEventListener("click", () => {
   if (!oModeMenu) return;
-  const opening = oModeMenu.classList.contains("hidden");
-  oModeMenu.classList.toggle("hidden", !opening);
-  oModeToggle.setAttribute("aria-expanded", String(opening));
-  oModeChevron?.classList.toggle("open", opening);
- });
-
- for (const opt of oModeOptions) {
-  opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
- }
-
- document.addEventListener("click", e => {
-  if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
-   if (!rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
-    rModeMenu.classList.add("hidden");
-    rModeToggle?.setAttribute("aria-expanded", "false");
-    rModeChevron?.classList.remove("open");
-   }
-  }
-  if (oModeMenu && !oModeMenu.classList.contains("hidden")) {
-   if (!oModeMenu.contains(e.target) && !oModeToggle?.contains(e.target)) {
-    oModeMenu.classList.add("hidden");
-    oModeToggle?.setAttribute("aria-expanded", "false");
-    oModeChevron?.classList.remove("open");
-   }
-  }
- });
-
- rColorPicker?.addEventListener("input", e => setRecolorColor(e.target.value));
- rColorPicker?.addEventListener("change", e => setRecolorColor(e.target.value));
-
- rSettingsToggle?.addEventListener("click", () => {
-  if (!rItemsPanel) return;
-  const opening = rItemsPanel.classList.contains("hidden");
-  rItemsPanel.classList.toggle("hidden", !opening);
-  rSettingsToggle.setAttribute("aria-expanded", String(opening));
-  rSettingsChevron?.classList.toggle("open", opening);
- });
-
- rSelectAll?.addEventListener("click", () => {
-  selectedRecolorItems.clear();
-  for (const itemName of RECOLOR_ITEMS) selectedRecolorItems.add(itemName);
-  renderRecolorItems();
- });
-
- rClearAll?.addEventListener("click", () => {
-  selectedRecolorItems.clear();
-  renderRecolorItems();
- });
-
- rRunButton?.addEventListener("click", () => {
-  if (!recolorFile) return;
-  executeJob(recolorFile, {
-   recolorHex: recolorHex.replace(/^#/, ""),
-   recolorMode,
-   recolorItems: Array.from(selectedRecolorItems)
-  });
- });
-
- oRunButton?.addEventListener("click", () => {
-  if (!overlayFile) return;
-  executeJob(overlayFile, {
-   overlayType: overlayMode
-  });
- });
-
- closeResults?.addEventListener("click", () => reset(currentPage));
- modal?.addEventListener("click", e => { if (e.target === modal) reset(currentPage); });
- document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) reset(currentPage); });
-
- copyMain?.addEventListener("click", () => {
-  if (!mainOutput?.value) return;
-  copyText(mainOutput.value, copyMain, "Copy Main JSON");
- });
-
- renderRecolorItems();
- setRecolorMode("tint");
- setOverlayMode("sky");
- setRecolorColor("#ffffff");
-
- if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
-  noticeText("Site setup required: add your backend URL in js/config.js.", true);
- }
- updateButton();
-})();
+  const opening = oModeMenu.classList.contains("hidden
