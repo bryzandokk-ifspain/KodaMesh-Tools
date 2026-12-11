@@ -603,10 +603,10 @@ button{color:inherit}
 
 .results-modal{
   position:relative;
-  width:min(900px,100%);
+  width:min(540px,100%);
   max-height:min(90vh,900px);
   overflow:auto;
-  padding:30px;
+  padding:26px 24px;
   border:2px solid var(--blue);
   border-radius:16px;
   background:var(--white);
@@ -906,7 +906,6 @@ button{color:inherit}
 .upload-symbol {
   background-image: none !important;
 }
-
 
 /* Library (Port History) */
 .library-layout{width:min(1240px,calc(100% - 64px));min-height:calc(100vh - 100px);margin:36px auto 0;padding-bottom:48px}
