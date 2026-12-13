@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const crypto = require('node:crypto');
+const sharp = require('sharp');
 const { portPack } = require('./portpack-engine');
 
 const app = express();
@@ -53,7 +54,7 @@ const createLimiter = rateLimit({
 });
 const jobPollLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 180,
+  limit: 600,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { error: 'Too many status checks. Please slow down and retry.' }
@@ -106,6 +107,14 @@ function parseRecolorOptions(body) {
     mode,
     items
   };
+}
+
+async function makeSkyPreview(buffer) {
+  try {
+    return await sharp(buffer).resize({ width: 640, withoutEnlargement: true }).png({ compressionLevel: 6 }).toBuffer();
+  } catch (_) {
+    return buffer;
+  }
 }
 
 function safeError(error) {
@@ -166,7 +175,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
             req.file.originalname,
             progress => {
               job.progress = {
-                percent: Math.max(0, Math.min(100, Number(progress?.percent) || 0)),
+                percent: Math.max(job.progress?.percent || 0, Math.min(100, Number(progress?.percent) || 0)),
                 status: String(progress?.status || 'Processing')
               };
               if (progress?.status) {
@@ -182,7 +191,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               const previewEntries = await Promise.all(skyNames.map(async skyName => {
                 const entry = skyFilesOrPreviews?.[skyName];
                 if (entry && typeof entry.buffer === 'function') {
-                  return [skyName, await entry.buffer()];
+                  return [skyName, await makeSkyPreview(await entry.buffer())];
                 }
                 if (Array.isArray(skyFilesOrPreviews)) {
                   const found = skyFilesOrPreviews.find(p => p?.name === skyName);
@@ -197,7 +206,6 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               job.skyPreviews = new Map(previewEntries.filter(([, buf]) => Buffer.isBuffer(buf)));
               job.skyOptions = skyNames.map(skyName => ({ name: skyName }));
               job.status = 'awaiting_sky_selection';
-              job.progress = { percent: 88, status: 'Waiting for sky selection' };
               job.logs.push('> Select the sky you want to use');
 
               return new Promise((resolve, reject) => {
@@ -235,6 +243,9 @@ app.post('/api/portpack', createLimiter, (req, res) => {
           }
         } catch (conversionError) {
           console.error(`[PORTPACK ${jobId}]`, conversionError);
+          clearTimeout(job.skySelectionTimer);
+          job.resolveSkySelection = null;
+          job.rejectSkySelection = null;
           job.error = safeError(conversionError);
           job.status = 'failed';
         } finally {
@@ -286,7 +297,7 @@ app.get('/api/jobs/:jobId/sky-preview/:skyIndex', (req, res) => {
 app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.status !== 'awaiting_sky_selection' || typeof job.resolveSkySelection !== 'function') {
-    return res.status(409).json({ error: 'This job is not waiting for a sky selection.' });
+    return res.status(409).json({ error: job?.status === 'failed' && job.error ? job.error : 'This job is not waiting for a sky selection.' });
   }
 
   if (req.body?.cancel === true) {
@@ -307,7 +318,6 @@ app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
   job.resolveSkySelection = null;
   job.rejectSkySelection = null;
   job.status = 'processing';
-  job.progress = { percent: 88, status: 'Processing selected sky' };
   job.logs.push(`> Selected sky: ${skyName}`);
   resolve(skyName);
   res.json({ success: true, selected: skyName });
