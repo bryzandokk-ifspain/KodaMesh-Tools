@@ -12,6 +12,9 @@ DigitalPlat htdocs serves the public website only. It does not run this Node.js 
 The Node server must run on a Node.js host such as Render. The browser sends the ZIP directly to that API.
 The Roblox Open Cloud API key stays on the backend and must never be uploaded to htdocs.
 
+NOT IGNORE THIS
+This is the official open source of the page like the branch that kodamesh uses to work
+
 PART 1 — BACKEND HOST (RENDER)
 1. Upload the contents of this project to a GitHub repository. Do not upload a filled .env file.
 2. On Render, create a new Web Service from that repository.
