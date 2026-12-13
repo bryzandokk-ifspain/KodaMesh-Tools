@@ -9,10 +9,10 @@
  const libraryList = $("library-list");
  let lastJobMeta = null;
 
- async function extractPackIcon1024(file) {
+ async function extractPackIcon1024(file, loadedZip = null) {
   if (!file || !window.JSZip) return null;
   try {
-   const zip = await window.JSZip.loadAsync(file);
+   const zip = loadedZip || await window.JSZip.loadAsync(file);
    let targetEntry = null;
    zip.forEach((relPath, entry) => {
     if (entry.dir || targetEntry) return;
@@ -259,6 +259,105 @@
 
  const sleep = ms => new Promise(r => setTimeout(r, ms));
  const api = p => API_BASE_URL + p;
+
+ // ---------------------------------------------------------------
+ // Smaller uploads
+ // The server only reads a few dozen PNG files from a resource pack, so the
+ // browser sends just those instead of the whole archive. A 60 MB pack turns
+ // into roughly 1 MB, which is usually the biggest time saver of the whole run.
+ // Keep these lists in sync with the file lists in server/portpack-engine.js.
+ // ---------------------------------------------------------------
+ const PACK_ITEM_FILES = [
+  "apple_golden.png", "bow_pulling_0.png", "bow_pulling_1.png", "bow_pulling_2.png",
+  "bow_standby.png", "diamond.png", "diamond_sword.png", "diamond_pickaxe.png",
+  "diamond_axe.png", "emerald.png", "ender_pearl.png", "gold_sword.png",
+  "gold_pickaxe.png", "gold_axe.png", "iron_ingot.png", "iron_sword.png",
+  "iron_pickaxe.png", "iron_axe.png", "wood_pickaxe.png", "wood_sword.png",
+  "wood_axe.png", "shears.png", "potion_bottle_empty.png", "fireball.png"
+ ];
+ const PACK_WOOL_FILES = [
+  "wool_colored_green.png", "wool_colored_blue.png", "wool_colored_orange.png",
+  "wool_colored_gray.png", "wool_colored_cyan.png", "wool_colored_yellow.png",
+  "wool_colored_purple.png", "wool_colored_red.png"
+ ];
+ const PACK_SKY_FILES = [
+  "cloud1.png", "cloud2.png", "starfield01.png", "starfield02.png",
+  "starfield03.png", "starfield04.png", "skybox.png", "skybox1.png",
+  "skybox2.png", "skybox3.png", "starfield.png"
+ ];
+ const WANTED_PACK_PATHS = new Set([
+  ...PACK_ITEM_FILES.map(name => "assets/minecraft/textures/items/" + name),
+  ...PACK_WOOL_FILES.map(name => "assets/minecraft/textures/blocks/" + name),
+  ...PACK_SKY_FILES.map(name => "assets/minecraft/mcpatcher/sky/world0/" + name),
+  "assets/minecraft/textures/gui/icons.png"
+ ]);
+ const SLIM_MIN_BYTES = 3 * 1048576;
+
+ // How the single progress bar is shared between the browser and the server.
+ const BAR_START = 2;
+ const BAR_READ_END = 4;
+ const BAR_PREPARE_END = 8;
+ const BAR_UPLOAD_END = 14;
+
+ function isWantedPackPath(entryPath) {
+  const normalized = entryPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+  const start = normalized.indexOf("assets/minecraft/");
+  if (start < 0 || (start > 0 && normalized[start - 1] !== "/")) return false;
+  return WANTED_PACK_PATHS.has(normalized.slice(start));
+ }
+
+ async function loadPackZip(file) {
+  if (!window.JSZip) return null;
+  try {
+   return await window.JSZip.loadAsync(file);
+  } catch (_) {
+   return null;
+  }
+ }
+
+ // Returns a smaller ZIP with only the files the server can use.
+ // Falls back to the original file whenever trimming is not worth it or fails.
+ async function buildSlimPack(zip, file, onPercent) {
+  if (!zip || file.size < SLIM_MIN_BYTES) return file;
+  try {
+   const slim = new window.JSZip();
+   let kept = 0;
+   zip.forEach((entryPath, entry) => {
+    if (entry.dir || !isWantedPackPath(entryPath)) return;
+    slim.file(entryPath, entry.async("uint8array"));
+    kept++;
+   });
+   if (kept === 0) return file;
+   const blob = await slim.generateAsync(
+    { type: "blob", compression: "STORE" },
+    meta => { if (onPercent) onPercent(meta.percent); }
+   );
+   if (blob.size >= file.size * 0.9) return file;
+   return new File([blob], file.name, { type: "application/zip" });
+  } catch (_) {
+   return file;
+  }
+ }
+
+ // fetch() cannot report how much of an upload has been sent, XMLHttpRequest can.
+ // The result looks like a fetch Response so read() can handle both.
+ function postForm(url, form, onProgress) {
+  return new Promise((resolve, reject) => {
+   const xhr = new XMLHttpRequest();
+   xhr.open("POST", url);
+   xhr.upload.onprogress = event => {
+    if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+   };
+   xhr.onload = () => resolve({
+    ok: xhr.status >= 200 && xhr.status < 300,
+    status: xhr.status,
+    text: async () => xhr.responseText
+   });
+   xhr.onerror = () => reject(new TypeError("Network request failed"));
+   xhr.ontimeout = () => reject(new TypeError("Network request timed out"));
+   xhr.send(form);
+  });
+ }
  const formatSize = n => n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(2)} MB`;
 
  function updateButton() {
@@ -394,16 +493,20 @@
   }
  }
 
+ // The bar moves exactly one percent per step, so no value is ever skipped.
+ // The further it has to go, the quicker each step is, so it keeps up with the job.
+ function stepDelay(gap) {
+  if (gap > 40) return 6;
+  if (gap > 20) return 10;
+  if (gap > 8) return 16;
+  return 28;
+ }
+
  function stepAnimate() {
   animTimer = null;
   if (shown >= target) return;
-  const gap = target - shown;
-  const next = shown + (gap > 25 ? 5 : gap > 10 ? 2 : 1);
-  applyPercentDom(Math.min(target, next));
-  if (shown < target) {
-   const delay = gap > 25 ? 25 : gap > 10 ? 45 : 70;
-   animTimer = setTimeout(stepAnimate, delay);
-  }
+  applyPercentDom(shown + 1);
+  if (shown < target) animTimer = setTimeout(stepAnimate, stepDelay(target - shown));
  }
 
  function setTarget(p, s) {
@@ -426,6 +529,30 @@
   const { progressStatusEl, terminalStateEl } = activeUi();
   if (progressStatusEl) progressStatusEl.textContent = "PortPack completed";
   if (terminalStateEl) terminalStateEl.textContent = "COMPLETE";
+ }
+
+ // Runs the bar up to 100% one percent at a time. If the tab is in the background
+ // and timers are throttled, it jumps to 100% after maxWaitMs so the result is never held back.
+ function finishProgress(maxWaitMs = 900) {
+  target = 100;
+  const { progressStatusEl, terminalStateEl } = activeUi();
+  if (progressStatusEl) progressStatusEl.textContent = "PortPack completed";
+  if (terminalStateEl) terminalStateEl.textContent = "COMPLETE";
+  if (shown >= 100) return Promise.resolve();
+  if (!animTimer) animTimer = setTimeout(stepAnimate, 0);
+  return new Promise(resolve => {
+   const startedAt = Date.now();
+   const check = () => {
+    if (shown >= 100) return resolve();
+    if (Date.now() - startedAt > maxWaitMs) {
+     stopAnimTimer();
+     applyPercentDom(100);
+     return resolve();
+    }
+    setTimeout(check, 25);
+   };
+   check();
+  });
  }
 
  async function isZip(file) {
@@ -685,7 +812,7 @@
     }
     throw err;
    }
-   const sawFinishLog = renderLogs(d.logs);
+   renderLogs(d.logs);
    renderPreviews(d.skyPreviews || d.previews);
 
    if (d.status === "awaiting_sky_selection") {
@@ -696,7 +823,7 @@
    if (d.status === "completed") {
     renderLogs(d.logs);
     renderPreviews(d.skyPreviews || d.previews);
-    forceCompleteProgress();
+    await finishProgress();
     return d;
    }
 
@@ -704,9 +831,9 @@
     throw new Error(d.error || "PortPack failed.");
    }
 
-   const pct = sawFinishLog ? 100 : (d.progress?.percent || 0);
-   setTarget(pct, d.progress?.status || d.status);
-   await sleep(500);
+   const serverPercent = d.progress?.percent || 0;
+   setTarget(BAR_UPLOAD_END + serverPercent * (100 - BAR_UPLOAD_END) / 100, d.progress?.status || d.status);
+   await sleep(250);
   }
  }
 
@@ -740,20 +867,36 @@
   stopAnimTimer();
   shown = 0;
   target = 0;
-  applyPercentDom(1);
-  setTarget(2, "Uploading resource pack");
+  applyPercentDom(BAR_START);
+  setTarget(BAR_START, "Reading resource pack");
 
   try {
-   if (lastJobMeta) lastJobMeta.iconDataUrl = await extractPackIcon1024(file);
+   const packZip = await loadPackZip(file);
+   setTarget(BAR_READ_END, "Preparing upload");
+
+   // The pack icon is only needed for the library, so it is read while the upload runs.
+   const iconPromise = extractPackIcon1024(file, packZip).catch(() => null);
+
+   const uploadFile = await buildSlimPack(packZip, file, percent => {
+    setTarget(BAR_READ_END + percent * (BAR_PREPARE_END - BAR_READ_END) / 100, "Preparing upload");
+   });
+   if (uploadFile !== file) {
+    log("> Sending " + formatSize(uploadFile.size) + " instead of " + formatSize(file.size));
+   }
+
+   setTarget(BAR_PREPARE_END, "Uploading resource pack");
    const form = new FormData();
-   form.append("pack", file, file.name);
+   form.append("pack", uploadFile, file.name);
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
     }
    }
-   const startData = await read(await fetch(api("/api/portpack"), { method: "POST", body: form }));
+   const startData = await read(await postForm(api("/api/portpack"), form, fraction => {
+    setTarget(BAR_PREPARE_END + fraction * (BAR_UPLOAD_END - BAR_PREPARE_END), "Uploading resource pack");
+   }));
    const completedPayload = await poll(startData.jobId);
+   if (lastJobMeta) lastJobMeta.iconDataUrl = await iconPromise;
    openResultsModal(completedPayload);
   } catch (e) {
    stopAnimTimer();
