@@ -30,6 +30,10 @@ const envInt = (name, fallback) => {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 };
 
+// Keep image-processing memory low on small servers (Render's free plan has 512 MB).
+sharp.cache(false);
+sharp.concurrency(envInt('SHARP_CONCURRENCY', 2));
+
 // Base URL of the Roblox Open Cloud API (overridable only for local testing).
 const ROBLOX_API_BASE = String(process.env.ROBLOX_API_BASE || 'https://apis.roblox.com').replace(/\/+$/, '');
 
@@ -872,22 +876,39 @@ async function runPackJob(
             ];
 
             const skyHash = sha256(skyBuffer);
-            await Promise.all(skyFaces.map(async face => {
+
+            // The sky is decoded once and every face is cut from those pixels. Decoding a big
+            // sky six times (once per face) is slow and needs a lot of memory. When every face
+            // is already cached it is never decoded at all.
+            let skyPixels = null;
+            const getSkyPixels = () => {
+                if (!skyPixels) {
+                    skyPixels = sharp(skyBuffer).raw().toBuffer({ resolveWithObject: true }).catch(() => {
+                        throw new Error(`The sky "${selectedSkyName}" could not be read. Its PNG file looks damaged or unsupported.`);
+                    });
+                }
+                return skyPixels;
+            };
+
+            await runWithConcurrency(skyFaces, 2, async face => {
                 const field = SKY_MAPPINGS[face.name];
-                const cutFace = () => sharp(skyBuffer)
-                    .extract({
-                        left: face.left * faceWidth,
-                        top: face.top * faceHeight,
-                        width: faceWidth,
-                        height: faceHeight
-                    })
-                    .resize(FINAL_SIZE, FINAL_SIZE, {
-                        fit: 'fill',
-                        kernel: sharp.kernel.lanczos3,
-                        withoutEnlargement: false
-                    })
-                    .png({ compressionLevel: 6, force: true })      // much faster than level 9 + adaptive filtering
-                    .toBuffer();
+                const cutFace = async () => {
+                    const { data, info } = await getSkyPixels();
+                    return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+                        .extract({
+                            left: face.left * faceWidth,
+                            top: face.top * faceHeight,
+                            width: faceWidth,
+                            height: faceHeight
+                        })
+                        .resize(FINAL_SIZE, FINAL_SIZE, {
+                            fit: 'fill',
+                            kernel: sharp.kernel.lanczos3,
+                            withoutEnlargement: false
+                        })
+                        .png({ compressionLevel: 6, force: true })      // much faster than level 9 + adaptive filtering
+                        .toBuffer();
+                };
 
                 const textureId = await uploadFromSource(
                     ctx,
@@ -900,7 +921,7 @@ async function runPackJob(
                 ).done;
                 skyAssets[field] = String(textureId);
                 await bump(`Sky ${field}`);
-            }));
+            });
         })();
 
         // Meshes: as soon as the models are processed, ONE Luau task reads every MeshId.
@@ -989,7 +1010,8 @@ async function runPackJob(
         const seconds = marks.total;
         const summary = `${ctx.stats.creates} uploaded, ${ctx.stats.cacheHits} reused from cache, ${ctx.stats.polls} status checks`;
         console.log(`[PORTPACK] ${jobId} finished in ${seconds}s (${summary})`);
-        const timing = `read ${marks.read}s, prepared ${marks.prepared}s, models ${marks.models}s, mesh ids ${marks.meshIds || marks.models}s`;
+        const peakMemoryMb = Math.round(process.resourceUsage().maxRSS / 1024);
+        const timing = `read ${marks.read}s, prepared ${marks.prepared}s, models ${marks.models}s, mesh ids ${marks.meshIds || marks.models}s, peak memory ${peakMemoryMb} MB`;
         console.log(`[PORTPACK] ${jobId} timing: ${timing}`);
         log(`> Finished in ${seconds}s (${summary})`);
         log(`> Timing: ${timing}`);
@@ -1495,7 +1517,10 @@ function uploadFromSource(ctx, sourceKey, makeBuffer, assetType, name, filename,
         queueOpenUse(ctx, id, aliasKey);
         return id;
     }));
-    return { prepared: buffered.then(() => undefined), done };
+    // Nobody may be waiting on `prepared` (callers that only need the id ignore it), and an
+    // unhandled rejection would take the whole server down, so it is always tracked.
+    const prepared = trackJob(buffered.then(() => undefined));
+    return { prepared, done };
 }
 
 // Backwards-compatible helper: upload from a file path.
