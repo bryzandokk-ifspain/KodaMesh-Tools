@@ -6,6 +6,11 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const crypto = require('node:crypto');
 const sharp = require('sharp');
+
+// A failure inside a background task must never take the whole server down:
+// log it (it shows up in the Render logs) and keep serving everyone else.
+process.on('unhandledRejection', reason => console.error('[UNHANDLED REJECTION]', reason));
+process.on('uncaughtException', error => console.error('[UNCAUGHT EXCEPTION]', error));
 const { portPack } = require('./portpack-engine');
 
 const app = express();
@@ -109,12 +114,39 @@ function parseRecolorOptions(body) {
   };
 }
 
-async function makeSkyPreview(buffer) {
-  try {
-    return await sharp(buffer).resize({ width: 640, withoutEnlargement: true }).png({ compressionLevel: 6 }).toBuffer();
-  } catch (_) {
-    return buffer;
+// Sky previews are built only when the browser asks for them, one at a time, so a
+// huge sky never costs memory or CPU while the conversion itself is running.
+let previewQueue = Promise.resolve();
+
+function buildSkyPreview(buffer) {
+  const run = previewQueue.then(async () => {
+    try {
+      return await sharp(buffer, { sequentialRead: true, failOn: 'none' })
+        .resize({ width: 640, withoutEnlargement: true })
+        .png({ compressionLevel: 6 })
+        .toBuffer();
+    } catch (_) {
+      return buffer;
+    }
+  });
+  previewQueue = run.catch(() => {});
+  return run;
+}
+
+async function getSkyPreview(job, skyName) {
+  const cached = job.skyPreviews.get(skyName);
+  if (Buffer.isBuffer(cached)) return cached;
+
+  const entry = job.skyEntries.get(skyName);
+  if (!entry) return null;
+
+  if (!job.skyPreviewJobs.has(skyName)) {
+    job.skyPreviewJobs.set(skyName, entry.buffer().then(buildSkyPreview).then(preview => {
+      job.skyPreviews.set(skyName, preview);
+      return preview;
+    }));
   }
+  return job.skyPreviewJobs.get(skyName);
 }
 
 function safeError(error) {
@@ -155,6 +187,8 @@ app.post('/api/portpack', createLimiter, (req, res) => {
         logs: ['> KodaMesh downloaded the file'],
         skyOptions: [],
         skyPreviews: new Map(),
+        skyEntries: new Map(),
+        skyPreviewJobs: new Map(),
         resolveSkySelection: null,
         rejectSkySelection: null,
         skySelectionTimer: null,
@@ -188,22 +222,19 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               if (typeof line === 'string' && job.logs[job.logs.length - 1] !== line) job.logs.push(line);
             },
             async (skyNames, skyFilesOrPreviews) => {
-              const previewEntries = await Promise.all(skyNames.map(async skyName => {
+              // The pack's own sky files are kept as they are; previews are made on demand.
+              for (const skyName of skyNames) {
                 const entry = skyFilesOrPreviews?.[skyName];
                 if (entry && typeof entry.buffer === 'function') {
-                  return [skyName, await makeSkyPreview(await entry.buffer())];
-                }
-                if (Array.isArray(skyFilesOrPreviews)) {
+                  job.skyEntries.set(skyName, entry);
+                } else if (Array.isArray(skyFilesOrPreviews)) {
                   const found = skyFilesOrPreviews.find(p => p?.name === skyName);
                   if (found?.src && found.src.startsWith('data:image/')) {
-                    const b64 = found.src.split(',')[1] || '';
-                    return [skyName, Buffer.from(b64, 'base64')];
+                    job.skyPreviews.set(skyName, Buffer.from(found.src.split(',')[1] || '', 'base64'));
                   }
                 }
-                return [skyName, null];
-              }));
+              }
 
-              job.skyPreviews = new Map(previewEntries.filter(([, buf]) => Buffer.isBuffer(buf)));
               job.skyOptions = skyNames.map(skyName => ({ name: skyName }));
               job.status = 'awaiting_sky_selection';
               job.logs.push('> Select the sky you want to use');
@@ -251,6 +282,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
         } finally {
           runningJobs = Math.max(0, runningJobs - 1);
           job.finishedAt = Date.now();
+          job.skyEntries.clear();
         }
       });
     } catch (requestError) {
@@ -270,7 +302,7 @@ app.get('/api/jobs/:jobId', jobPollLimiter, (req, res) => {
   res.json(payload);
 });
 
-app.get('/api/jobs/:jobId/sky-preview/:skyIndex', (req, res) => {
+app.get('/api/jobs/:jobId/sky-preview/:skyIndex', async (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.status !== 'awaiting_sky_selection') {
     return res.status(404).json({ error: 'Sky preview not found.' });
@@ -282,7 +314,12 @@ app.get('/api/jobs/:jobId/sky-preview/:skyIndex', (req, res) => {
   }
 
   const skyName = job.skyOptions[index]?.name;
-  const preview = job.skyPreviews.get(skyName);
+  let preview = null;
+  try {
+    preview = await getSkyPreview(job, skyName);
+  } catch (error) {
+    console.error('[SKY PREVIEW]', error);
+  }
   if (!preview || !Buffer.isBuffer(preview)) {
     return res.status(404).json({ error: 'Sky preview not found.' });
   }
