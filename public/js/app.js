@@ -339,6 +339,44 @@
   }
  }
 
+ // Sky previews come straight from the pack that is already open in the browser.
+ // That is instant and costs the server nothing; the server preview is only a fallback.
+ let currentPackZip = null;
+ const localSkyPreviewUrls = new Map();
+
+ function releaseLocalSkyPreviews() {
+  localSkyPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+  localSkyPreviewUrls.clear();
+ }
+
+ async function localSkyPreview(skyName) {
+  if (!currentPackZip) return null;
+  if (localSkyPreviewUrls.has(skyName)) return localSkyPreviewUrls.get(skyName);
+
+  const wantedSuffix = "assets/minecraft/mcpatcher/sky/world0/" + skyName.toLowerCase();
+  let match = null;
+  currentPackZip.forEach((entryPath, entry) => {
+   if (match || entry.dir) return;
+   if (entryPath.replace(/\\/g, "/").toLowerCase().endsWith(wantedSuffix)) match = entry;
+  });
+  if (!match) return null;
+
+  try {
+   const bytes = await match.async("uint8array");
+   const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+   localSkyPreviewUrls.set(skyName, url);
+   return url;
+  } catch (_) {
+   return null;
+  }
+ }
+
+ async function skyPreviewSource(jobId, option, index) {
+  return option.preview
+   || await localSkyPreview(option.name)
+   || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+ }
+
  // fetch() cannot report how much of an upload has been sent, XMLHttpRequest can.
  // The result looks like a fetch Response so read() can handle both.
  function postForm(url, form, onProgress) {
@@ -740,10 +778,9 @@
  async function chooseSky(jobId, options) {
   if (!Array.isArray(options) || !options.length) throw new Error("No sky options were returned by the server.");
   for (const [index, option] of options.entries()) {
-   logPreview(
-    option.name || `sky_${index + 1}.png`,
-    option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index)
-   );
+   skyPreviewSource(jobId, option, index).then(src => {
+    logPreview(option.name || `sky_${index + 1}.png`, src);
+   });
   }
   if (skyOptions) skyOptions.replaceChildren();
   if (skyModal) skyModal.classList.remove("hidden");
@@ -758,8 +795,15 @@
     const preview = document.createElement("img");
     preview.alt = option.name + " preview";
     preview.loading = "eager";
-    preview.src = option.preview || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    const serverPreviewUrl = api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
+    skyPreviewSource(jobId, option, index).then(src => { preview.src = src; });
     preview.addEventListener("error", () => {
+     // The local copy could not be shown: try the server's preview once before giving up.
+     if (preview.src !== serverPreviewUrl && !preview.dataset.triedServer) {
+      preview.dataset.triedServer = "1";
+      preview.src = serverPreviewUrl;
+      return;
+     }
      preview.classList.add("preview-error");
      preview.alt = "Preview unavailable: " + option.name;
     });
@@ -778,11 +822,19 @@
      choosing = true;
      button.disabled = true;
      try {
-      await read(await fetch(api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-selection"), {
-       method: "POST",
-       headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({ skyName: option.name })
-      }));
+      for (let attempt = 1; ; attempt++) {
+       try {
+        await read(await fetch(api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-selection"), {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ skyName: option.name })
+        }));
+        break;
+       } catch (requestError) {
+        if (!(requestError instanceof TypeError) || attempt >= 3) throw requestError;
+        await sleep(800);
+       }
+      }
       if (skyModal) skyModal.classList.add("hidden");
       resolve(option.name);
      } catch (error) {
@@ -799,15 +851,22 @@
 
  async function poll(id) {
   let notFoundRetries = 0;
+  let networkRetries = 0;
   while (true) {
    let d;
    try {
     d = await read(await fetch(api("/api/jobs/" + encodeURIComponent(id))));
     notFoundRetries = 0;
+    networkRetries = 0;
    } catch (err) {
     if (err.status === 404 && notFoundRetries < 8) {
      notFoundRetries++;
      await sleep(900);
+     continue;
+    }
+    if (err instanceof TypeError && networkRetries < 6) {
+     networkRetries++;
+     await sleep(1200);
      continue;
     }
     throw err;
@@ -872,6 +931,8 @@
 
   try {
    const packZip = await loadPackZip(file);
+   releaseLocalSkyPreviews();
+   currentPackZip = packZip;
    setTarget(BAR_READ_END, "Preparing upload");
 
    // The pack icon is only needed for the library, so it is read while the upload runs.
@@ -900,6 +961,7 @@
    openResultsModal(completedPayload);
   } catch (e) {
    stopAnimTimer();
+   if (skyModal) skyModal.classList.add("hidden");
    const { terminalStateEl: stateNow } = activeUi();
    if (stateNow) stateNow.textContent = "FAILED";
    const msg = e.status
@@ -910,6 +972,7 @@
    log("! " + msg, "warning");
    noticeText(msg, true);
   } finally {
+   currentPackZip = null;
    activeJob = false;
    if (remove) remove.disabled = false;
    if (rRemove) rRemove.disabled = false;
