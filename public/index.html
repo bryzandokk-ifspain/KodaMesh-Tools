@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
   <link rel="preload" href="assets/fonts/MinecraftBold-nMK1.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=recolor-1">
+  <link rel="stylesheet" href="css/style.css?v=studio-1">
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -22,7 +22,16 @@
       <button class="nav-button active" type="button" data-page="home">Home</button>
       <button class="nav-button" type="button" data-page="recolor">Recolor</button>
       <button class="nav-button" type="button" data-page="overlay">Overlay</button>
-      <button class="nav-button locked" type="button" disabled aria-disabled="true" title="Coming soon">Studio <span class="lock-mark"></span></button>
+      <div class="studio-nav-wrap" id="studio-nav-wrap">
+        <button class="nav-button studio-nav-trigger" id="studio-nav-toggle" type="button" aria-expanded="false" aria-haspopup="menu">
+          <span>Studio</span>
+          <span class="studio-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="studio-dropdown hidden" id="studio-dropdown" role="menu">
+          <button class="studio-dropdown-item" type="button" data-studio-mode="texture" role="menuitem">Texture Creator</button>
+          <button class="studio-dropdown-item" type="button" data-studio-mode="mesh" role="menuitem">Mesh Creator</button>
+        </div>
+      </div>
       <button class="nav-button" type="button" data-page="library">Library</button>
     </nav>
     <div class="topbar-right"></div>
@@ -260,6 +269,117 @@
     </section>
   </main>
 
+  <main class="studio-layout hidden" id="studio-layout" aria-label="Studio Pixel Editor">
+    <section class="studio-workspace">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow" id="studio-eyebrow">Studio / Mesh Creator</p>
+          <h2 id="studio-heading">Mesh Creator</h2>
+          <p class="section-subtitle" id="studio-subtitle">Paint transparent pixel art (16x to 512x) and upload to Roblox</p>
+        </div>
+      </div>
+
+      <div class="studio-top-bar">
+        <div class="studio-top-group">
+          <button class="studio-action-btn" id="studio-import-btn" type="button">Import PNG</button>
+          <input id="studio-png-input" type="file" accept=".png,image/png" hidden>
+          <button class="studio-action-btn" id="studio-download-btn" type="button">Download</button>
+          <button class="studio-action-btn" id="studio-undo-btn" type="button">Undo</button>
+          <button class="studio-action-btn" id="studio-redo-btn" type="button">Redo</button>
+          <button class="studio-action-btn studio-mini-ghost" id="studio-clear-btn" type="button">Clear</button>
+        </div>
+
+        <div class="studio-top-group">
+          <label class="studio-select-label" for="studio-grid-size">Grid</label>
+          <select class="studio-select" id="studio-grid-size" aria-label="Grid resolution">
+            <option value="16" selected>16x16</option>
+            <option value="32">32x32</option>
+            <option value="64">64x64</option>
+            <option value="128">128x128</option>
+            <option value="256">256x256</option>
+            <option value="512">512x512</option>
+          </select>
+
+          <label class="studio-slider-wrap" for="studio-pixel-size">
+            <span>Pixel Size (<strong id="studio-pixel-size-val">1</strong>)</span>
+            <input id="studio-pixel-size" type="range" min="1" max="8" step="1" value="1">
+          </label>
+
+          <label class="studio-slider-wrap" for="studio-zoom-range">
+            <span>Zoom (<strong id="studio-zoom-val">100%</strong>)</span>
+            <input id="studio-zoom-range" type="range" min="100" max="400" step="25" value="100">
+          </label>
+        </div>
+      </div>
+
+      <div class="studio-editor-grid">
+        <aside class="studio-sidebar">
+          <div class="studio-tools-box">
+            <span class="studio-box-title">Tools</span>
+            <div class="studio-tools-list">
+              <button class="studio-tool-btn active" type="button" data-studio-tool="pencil" title="Pencil">✏️ Pencil</button>
+              <button class="studio-tool-btn" type="button" data-studio-tool="eraser" title="Eraser">🧹 Eraser</button>
+              <button class="studio-tool-btn" type="button" data-studio-tool="bucket" title="Fill Bucket">🪣 Bucket</button>
+              <button class="studio-tool-btn" type="button" data-studio-tool="eyedropper" title="Eyedropper">💉 Picker</button>
+              <button class="studio-tool-btn" type="button" data-studio-tool="zoom" title="Loupe Zoom">🔍 Zoom</button>
+            </div>
+          </div>
+
+          <div class="studio-color-box">
+            <span class="studio-box-title">Color &amp; HEX</span>
+            <label class="studio-color-row" for="studio-color-picker">
+              <span class="studio-color-preview" id="studio-color-preview" style="background:#0f172a"></span>
+              <input class="studio-color-native" id="studio-color-picker" type="color" value="#0f172a" aria-label="Pick color">
+              <span class="studio-color-pick-label">Pick</span>
+            </label>
+            <div class="studio-hex-input-wrap">
+              <label for="studio-hex-input">HEX</label>
+              <input class="studio-hex-input" id="studio-hex-input" type="text" maxlength="7" value="#0f172a" spellcheck="false" aria-label="Color HEX code">
+            </div>
+            <div class="studio-palette" id="studio-palette" aria-label="Color palette"></div>
+          </div>
+        </aside>
+
+        <div class="studio-canvas-column">
+          <div class="studio-coords-bar">
+            <span id="studio-coords">X: 0 · Y: 0</span>
+            <span id="studio-res-badge">16x16 · Transparent PNG</span>
+          </div>
+
+          <div class="studio-viewport" id="studio-viewport">
+            <div class="studio-canvas-stage" id="studio-canvas-stage">
+              <canvas id="studio-canvas" width="512" height="512"></canvas>
+            </div>
+          </div>
+
+          <div class="studio-upload-bar">
+            <button class="primary-button studio-upload-btn" id="studio-upload-btn" type="button">
+              <span id="studio-upload-label">Upload Mesh</span>
+              <span class="button-arrow">↗</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="notice hidden" id="studio-notice" role="status" aria-live="polite"></div>
+
+      <section class="terminal-panel hidden" id="studio-terminal-panel" aria-live="polite">
+        <div class="terminal-heading">
+          <div><p class="eyebrow"></p><h2>Terminal</h2></div>
+          <span class="terminal-state" id="studio-terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="studio-progress-label">1%</span>
+          <span id="studio-progress-status">Preparing upload</span>
+        </div>
+        <div class="terminal-progress-track" role="progressbar" aria-label="Studio upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="studio-progress-track">
+          <div class="terminal-progress-fill" id="studio-progress-fill"></div>
+        </div>
+        <div class="terminal-output" id="studio-terminal-output" role="log" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+
   <main class="library-layout hidden" id="library-layout" aria-label="Library">
     <section class="library-workspace">
       <div class="library-header">
@@ -311,8 +431,40 @@
     </section>
   </div>
 
+  <div class="results-overlay hidden" id="studio-result-modal" role="dialog" aria-modal="true" aria-labelledby="studio-modal-title">
+    <section class="results-modal studio-id-modal">
+      <button class="modal-close" id="close-studio-result" type="button" aria-label="Close Studio results">×</button>
+      <div class="modal-heading">
+        <p class="eyebrow">Studio</p>
+        <h2 id="studio-modal-title">Asset IDs<span>:</span></h2>
+        <p id="studio-modal-subtitle">Uploaded to Roblox</p>
+      </div>
+      <div class="modal-result-grid">
+        <article class="modal-result-card">
+          <div class="modal-card-top">
+            <span class="result-type">TEXTURE</span>
+            <span class="result-status">READY</span>
+          </div>
+          <h3>TextureID</h3>
+          <input class="studio-id-field" id="studio-texture-id-input" type="text" readonly spellcheck="false">
+          <button class="copy-button" id="copy-studio-texture-id" type="button">Copy</button>
+        </article>
+
+        <article class="modal-result-card hidden" id="studio-mesh-id-card">
+          <div class="modal-card-top">
+            <span class="result-type">MESH</span>
+            <span class="result-status">READY</span>
+          </div>
+          <h3>MeshContentID</h3>
+          <input class="studio-id-field" id="studio-mesh-id-input" type="text" readonly spellcheck="false">
+          <button class="copy-button" id="copy-studio-mesh-id" type="button">Copy</button>
+        </article>
+      </div>
+    </section>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/app.js?v=overlay-1"></script>
+  <script src="js/app.js?v=studio-1"></script>
 </body>
 </html>
