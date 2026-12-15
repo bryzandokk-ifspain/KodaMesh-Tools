@@ -160,6 +160,11 @@
  const homeLayout = $("home-layout");
  const recolorLayout = $("recolor-layout");
  const overlayLayout = $("overlay-layout");
+ const studioLayout = $("studio-layout");
+
+ const studioNavToggle = $("studio-nav-toggle");
+ const studioDropdown = $("studio-dropdown");
+ const studioDropdownItems = Array.from(document.querySelectorAll("[data-studio-mode]"));
 
  const modal = $("results-modal");
  const closeResults = $("close-results");
@@ -167,6 +172,15 @@
  const copyMain = $("copy-main");
  const skyModal = $("sky-modal");
  const skyOptions = $("sky-options");
+
+ const studioResultModal = $("studio-result-modal");
+ const closeStudioResult = $("close-studio-result");
+ const studioModalSubtitle = $("studio-modal-subtitle");
+ const studioTextureIdInput = $("studio-texture-id-input");
+ const studioMeshIdCard = $("studio-mesh-id-card");
+ const studioMeshIdInput = $("studio-mesh-id-input");
+ const copyStudioTextureId = $("copy-studio-texture-id");
+ const copyStudioMeshId = $("copy-studio-mesh-id");
 
  const input = $("file-input");
  const zone = $("dropzone");
@@ -239,7 +253,44 @@
  const oProgressTrack = $("overlay-progress-track");
  const oProgressFill = $("overlay-progress-fill");
 
+ // Studio elements
+ const sEyebrow = $("studio-eyebrow");
+ const sHeading = $("studio-heading");
+ const sSubtitle = $("studio-subtitle");
+ const sImportBtn = $("studio-import-btn");
+ const sPngInput = $("studio-png-input");
+ const sDownloadBtn = $("studio-download-btn");
+ const sUndoBtn = $("studio-undo-btn");
+ const sRedoBtn = $("studio-redo-btn");
+ const sClearBtn = $("studio-clear-btn");
+ const sGridSizeSelect = $("studio-grid-size");
+ const sPixelSizeRange = $("studio-pixel-size");
+ const sPixelSizeVal = $("studio-pixel-size-val");
+ const sZoomRange = $("studio-zoom-range");
+ const sZoomVal = $("studio-zoom-val");
+ const sToolButtons = Array.from(document.querySelectorAll("[data-studio-tool]"));
+ const sColorPicker = $("studio-color-picker");
+ const sColorPreview = $("studio-color-preview");
+ const sHexInput = $("studio-hex-input");
+ const sPalette = $("studio-palette");
+ const sCoords = $("studio-coords");
+ const sResBadge = $("studio-res-badge");
+ const sViewport = $("studio-viewport");
+ const sCanvasStage = $("studio-canvas-stage");
+ const sCanvas = $("studio-canvas");
+ const sUploadBtn = $("studio-upload-btn");
+ const sUploadLabel = $("studio-upload-label");
+ const sNotice = $("studio-notice");
+ const sTerminal = $("studio-terminal-panel");
+ const sTerminalOutput = $("studio-terminal-output");
+ const sTerminalState = $("studio-terminal-state");
+ const sProgressLabel = $("studio-progress-label");
+ const sProgressStatus = $("studio-progress-status");
+ const sProgressTrack = $("studio-progress-track");
+ const sProgressFill = $("studio-progress-fill");
+
  let currentPage = "home";
+ let studioMode = "mesh"; // "mesh" | "texture"
  let selectedFile = null;
  let recolorFile = null;
  let overlayFile = null;
@@ -250,6 +301,7 @@
 
  let activeJob = false;
  let modalOpen = false;
+ let studioModalOpen = false;
  let shown = 0;
  let target = 0;
  let animTimer = null;
@@ -260,13 +312,6 @@
  const sleep = ms => new Promise(r => setTimeout(r, ms));
  const api = p => API_BASE_URL + p;
 
- // ---------------------------------------------------------------
- // Smaller uploads
- // The server only reads a few dozen PNG files from a resource pack, so the
- // browser sends just those instead of the whole archive. A 60 MB pack turns
- // into roughly 1 MB, which is usually the biggest time saver of the whole run.
- // Keep these lists in sync with the file lists in server/portpack-engine.js.
- // ---------------------------------------------------------------
  const PACK_ITEM_FILES = [
   "apple_golden.png", "bow_pulling_0.png", "bow_pulling_1.png", "bow_pulling_2.png",
   "bow_standby.png", "diamond.png", "diamond_sword.png", "diamond_pickaxe.png",
@@ -293,7 +338,6 @@
  ]);
  const SLIM_MIN_BYTES = 3 * 1048576;
 
- // How the single progress bar is shared between the browser and the server.
  const BAR_START = 2;
  const BAR_READ_END = 4;
  const BAR_PREPARE_END = 8;
@@ -315,8 +359,6 @@
   }
  }
 
- // Returns a smaller ZIP with only the files the server can use.
- // Falls back to the original file whenever trimming is not worth it or fails.
  async function buildSlimPack(zip, file, onPercent) {
   if (!zip || file.size < SLIM_MIN_BYTES) return file;
   try {
@@ -339,8 +381,6 @@
   }
  }
 
- // Sky previews come straight from the pack that is already open in the browser.
- // That is instant and costs the server nothing; the server preview is only a fallback.
  let currentPackZip = null;
  const localSkyPreviewUrls = new Map();
 
@@ -377,8 +417,6 @@
    || api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
  }
 
- // fetch() cannot report how much of an upload has been sent, XMLHttpRequest can.
- // The result looks like a fetch Response so read() can handle both.
  function postForm(url, form, onProgress) {
   return new Promise((resolve, reject) => {
    const xhr = new XMLHttpRequest();
@@ -396,22 +434,45 @@
    xhr.send(form);
   });
  }
+
  const formatSize = n => n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(2)} MB`;
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
+  const locked = activeJob || modalOpen || studioModalOpen || !apiReady;
   if (port) {
-   port.disabled = !selectedFile || activeJob || modalOpen || !apiReady;
+   port.disabled = !selectedFile || locked;
   }
   if (rRunButton) {
-   rRunButton.disabled = !recolorFile || activeJob || modalOpen || !apiReady;
+   rRunButton.disabled = !recolorFile || locked;
   }
   if (oRunButton) {
-   oRunButton.disabled = !overlayFile || activeJob || modalOpen || !apiReady;
+   oRunButton.disabled = !overlayFile || locked;
+  }
+  if (sUploadBtn) {
+   sUploadBtn.disabled = locked;
+  }
+  if (sUndoBtn) {
+   sUndoBtn.disabled = activeJob || undoStack.length === 0;
+  }
+  if (sRedoBtn) {
+   sRedoBtn.disabled = activeJob || redoStack.length === 0;
   }
  }
 
  function activeUi() {
+  if (currentPage === "studio") {
+   return {
+    noticeEl: sNotice,
+    terminalEl: sTerminal,
+    terminalOutputEl: sTerminalOutput,
+    terminalStateEl: sTerminalState,
+    progressLabelEl: sProgressLabel,
+    progressStatusEl: sProgressStatus,
+    progressTrackEl: sProgressTrack,
+    progressFillEl: sProgressFill
+   };
+  }
   if (currentPage === "overlay") {
    return {
     noticeEl: oNotice,
@@ -448,16 +509,50 @@
   };
  }
 
- function switchPage(page) {
-  currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : page === "library" ? "library" : "home";
+ function closeStudioMenu() {
+  if (studioDropdown) studioDropdown.classList.add("hidden");
+  if (studioNavToggle) studioNavToggle.setAttribute("aria-expanded", "false");
+ }
+
+ function applyStudioModeUi(mode) {
+  studioMode = mode === "texture" ? "texture" : "mesh";
+  for (const item of studioDropdownItems) {
+   item.classList.toggle("active", item.dataset.studioMode === studioMode);
+  }
+  if (studioMode === "mesh") {
+   if (sEyebrow) sEyebrow.textContent = "Studio / Mesh Creator";
+   if (sHeading) sHeading.textContent = "Mesh Creator";
+   if (sSubtitle) sSubtitle.textContent = "Paint transparent pixel art (16x to 512x) and upload Mesh + Texture to Roblox";
+   if (sUploadLabel) sUploadLabel.textContent = "Upload Mesh";
+  } else {
+   if (sEyebrow) sEyebrow.textContent = "Studio / Texture Creator";
+   if (sHeading) sHeading.textContent = "Texture Creator";
+   if (sSubtitle) sSubtitle.textContent = "Paint transparent pixel art (16x to 512x) and upload Texture to Roblox";
+   if (sUploadLabel) sUploadLabel.textContent = "Upload Texture";
+  }
+ }
+
+ function switchPage(page, mode = null) {
+  currentPage = page === "recolor" ? "recolor" : page === "overlay" ? "overlay" : page === "library" ? "library" : page === "studio" ? "studio" : "home";
   for (const btn of navButtons) {
    btn.classList.toggle("active", btn.dataset.page === currentPage);
+  }
+  if (studioNavToggle) {
+   studioNavToggle.classList.toggle("active", currentPage === "studio");
   }
   if (homeLayout) homeLayout.classList.toggle("hidden", currentPage !== "home");
   if (recolorLayout) recolorLayout.classList.toggle("hidden", currentPage !== "recolor");
   if (overlayLayout) overlayLayout.classList.toggle("hidden", currentPage !== "overlay");
+  if (studioLayout) studioLayout.classList.toggle("hidden", currentPage !== "studio");
   if (libraryLayout) libraryLayout.classList.toggle("hidden", currentPage !== "library");
+
+  if (currentPage === "studio") {
+   if (mode) applyStudioModeUi(mode);
+   else applyStudioModeUi(studioMode);
+   renderStudioCanvas();
+  }
   if (currentPage === "library") renderLibrary();
+  closeStudioMenu();
   updateButton();
  }
 
@@ -531,8 +626,6 @@
   }
  }
 
- // The bar moves exactly one percent per step, so no value is ever skipped.
- // The further it has to go, the quicker each step is, so it keeps up with the job.
  function stepDelay(gap) {
   if (gap > 40) return 6;
   if (gap > 20) return 10;
@@ -560,21 +653,19 @@
   }
  }
 
- function forceCompleteProgress() {
+ function forceCompleteProgress(doneText = "Completed") {
   stopAnimTimer();
   target = 100;
   applyPercentDom(100);
   const { progressStatusEl, terminalStateEl } = activeUi();
-  if (progressStatusEl) progressStatusEl.textContent = "PortPack completed";
+  if (progressStatusEl) progressStatusEl.textContent = doneText;
   if (terminalStateEl) terminalStateEl.textContent = "COMPLETE";
  }
 
- // Runs the bar up to 100% one percent at a time. If the tab is in the background
- // and timers are throttled, it jumps to 100% after maxWaitMs so the result is never held back.
- function finishProgress(maxWaitMs = 900) {
+ function finishProgress(maxWaitMs = 900, doneText = "PortPack completed") {
   target = 100;
   const { progressStatusEl, terminalStateEl } = activeUi();
-  if (progressStatusEl) progressStatusEl.textContent = "PortPack completed";
+  if (progressStatusEl) progressStatusEl.textContent = doneText;
   if (terminalStateEl) terminalStateEl.textContent = "COMPLETE";
   if (shown >= 100) return Promise.resolve();
   if (!animTimer) animTimer = setTimeout(stepAnimate, 0);
@@ -659,6 +750,14 @@
    if (rProgressStatus) rProgressStatus.textContent = "Preparing upload";
    if (rProgressFill) rProgressFill.style.width = "0%";
    if (rProgressTrack) rProgressTrack.setAttribute("aria-valuenow", "0");
+  } else if (targetMode === "studio") {
+   if (sTerminal) sTerminal.classList.add("hidden");
+   if (sTerminalOutput) sTerminalOutput.replaceChildren();
+   if (sTerminalState) sTerminalState.textContent = "INITIALIZING";
+   if (sProgressLabel) sProgressLabel.textContent = "1%";
+   if (sProgressStatus) sProgressStatus.textContent = "Preparing upload";
+   if (sProgressFill) sProgressFill.style.width = "0%";
+   if (sProgressTrack) sProgressTrack.setAttribute("aria-valuenow", "0");
   } else {
    selectedFile = null;
    if (input) input.value = "";
@@ -684,6 +783,37 @@
   }
   modalOpen = false;
   clearNotice();
+  updateButton();
+ }
+
+ function closeStudioResultModal() {
+  if (studioResultModal) {
+   studioResultModal.classList.add("hidden");
+  }
+  studioModalOpen = false;
+  updateButton();
+ }
+
+ function openStudioResultModal({ textureId, meshId, mode }) {
+  if (studioModalSubtitle) {
+   studioModalSubtitle.textContent = mode === "mesh"
+    ? "Mesh + Texture uploaded to Roblox"
+    : "Texture uploaded to Roblox";
+  }
+  if (studioTextureIdInput) {
+   studioTextureIdInput.value = String(textureId || "");
+  }
+  if (mode === "mesh") {
+   studioMeshIdCard?.classList.remove("hidden");
+   if (studioMeshIdInput) studioMeshIdInput.value = String(meshId || "");
+  } else {
+   studioMeshIdCard?.classList.add("hidden");
+   if (studioMeshIdInput) studioMeshIdInput.value = "";
+  }
+  if (studioResultModal) {
+   studioResultModal.classList.remove("hidden");
+  }
+  studioModalOpen = true;
   updateButton();
  }
 
@@ -741,7 +871,7 @@
  function openResultsModal(payload) {
   if (resultsShown) return;
   resultsShown = true;
-  forceCompleteProgress();
+  forceCompleteProgress("PortPack completed");
 
   const mainText = extractMainOutput(payload);
 
@@ -798,7 +928,6 @@
     const serverPreviewUrl = api("/api/jobs/" + encodeURIComponent(jobId) + "/sky-preview/" + index);
     skyPreviewSource(jobId, option, index).then(src => { preview.src = src; });
     preview.addEventListener("error", () => {
-     // The local copy could not be shown: try the server's preview once before giving up.
      if (preview.src !== serverPreviewUrl && !preview.dataset.triedServer) {
       preview.dataset.triedServer = "1";
       preview.src = serverPreviewUrl;
@@ -935,7 +1064,6 @@
    currentPackZip = packZip;
    setTarget(BAR_READ_END, "Preparing upload");
 
-   // The pack icon is only needed for the library, so it is read while the upload runs.
    const iconPromise = extractPackIcon1024(file, packZip).catch(() => null);
 
    const uploadFile = await buildSlimPack(packZip, file, percent => {
@@ -978,6 +1106,438 @@
    if (rRemove) rRemove.disabled = false;
    if (oRemove) oRemove.disabled = false;
    updateButton();
+  }
+ }
+
+ // ============================================================
+ // STUDIO PIXEL ART EDITOR (16x .. 512x)
+ // ============================================================
+ const STUDIO_VALID_SIZES = [16, 32, 64, 128, 256, 512];
+ const STUDIO_PALETTE = [
+  "#0f172a", "#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e",
+  "#06b6d4", "#2378cb", "#6366f1", "#a855f7", "#ec4899", "#78716c",
+  "#1e293b", "#e2e8f0", "#991b1b", "#9a3412", "#854d0e", "#166534",
+  "#155e75", "#1b62a8", "#3730a3", "#6b21a8", "#9d174d", "#44403c"
+ ];
+
+ let gridSize = 16;
+ let pixelGrid = new Uint8Array(16 * 16 * 4); // RGBA flat buffer
+ let studioTool = "pencil"; // "pencil" | "eraser" | "bucket" | "eyedropper" | "zoom"
+ let studioColor = "#0f172a";
+ let brushSize = 1;
+ let zoomPercent = 100;
+ let isDrawing = false;
+ let lastPaintedCell = null;
+ const undoStack = [];
+ const redoStack = [];
+ const MAX_HISTORY = 40;
+
+ function normalizeHex6(val) {
+  const raw = String(val || "").trim();
+  const match = raw.match(/^#?([0-9a-fA-F]{6})$/);
+  return match ? `#${match[1].toLowerCase()}` : null;
+ }
+
+ function hexToRgba(hex) {
+  const clean = normalizeHex6(hex) || "#0f172a";
+  return [
+   parseInt(clean.slice(1, 3), 16),
+   parseInt(clean.slice(3, 5), 16),
+   parseInt(clean.slice(5, 7), 16),
+   255
+  ];
+ }
+
+ function rgbaToHex(r, g, b) {
+  const toHex = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+ }
+
+ function setStudioColor(hexVal, syncHexInput = true) {
+  const normalized = normalizeHex6(hexVal);
+  if (!normalized) return;
+  studioColor = normalized;
+  if (sColorPicker) sColorPicker.value = normalized;
+  if (sColorPreview) sColorPreview.style.background = normalized;
+  if (syncHexInput && sHexInput) sHexInput.value = normalized;
+ }
+
+ function pushUndoSnapshot() {
+  undoStack.push({ size: gridSize, data: new Uint8Array(pixelGrid) });
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack.length = 0;
+  updateButton();
+ }
+
+ function undoStudio() {
+  if (!undoStack.length) return;
+  redoStack.push({ size: gridSize, data: new Uint8Array(pixelGrid) });
+  const prev = undoStack.pop();
+  gridSize = prev.size;
+  pixelGrid = prev.data;
+  if (sGridSizeSelect) sGridSizeSelect.value = String(gridSize);
+  syncStudioCanvasSize();
+  renderStudioCanvas();
+  updateButton();
+ }
+
+ function redoStudio() {
+  if (!redoStack.length) return;
+  undoStack.push({ size: gridSize, data: new Uint8Array(pixelGrid) });
+  const next = redoStack.pop();
+  gridSize = next.size;
+  pixelGrid = next.data;
+  if (sGridSizeSelect) sGridSizeSelect.value = String(gridSize);
+  syncStudioCanvasSize();
+  renderStudioCanvas();
+  updateButton();
+ }
+
+ function setStudioGridSize(newSize) {
+  const parsed = Number(newSize);
+  if (!STUDIO_VALID_SIZES.includes(parsed)) return;
+  pushUndoSnapshot();
+  const oldSize = gridSize;
+  const oldGrid = pixelGrid;
+  gridSize = parsed;
+  pixelGrid = new Uint8Array(gridSize * gridSize * 4);
+
+  const copyLimit = Math.min(oldSize, gridSize);
+  for (let y = 0; y < copyLimit; y++) {
+   for (let x = 0; x < copyLimit; x++) {
+    const srcIdx = (y * oldSize + x) * 4;
+    const dstIdx = (y * gridSize + x) * 4;
+    pixelGrid[dstIdx] = oldGrid[srcIdx];
+    pixelGrid[dstIdx + 1] = oldGrid[srcIdx + 1];
+    pixelGrid[dstIdx + 2] = oldGrid[srcIdx + 2];
+    pixelGrid[dstIdx + 3] = oldGrid[srcIdx + 3];
+   }
+  }
+  syncStudioCanvasSize();
+  renderStudioCanvas();
+ }
+
+ function applyZoom(newZoom) {
+  zoomPercent = Math.max(100, Math.min(400, Number(newZoom) || 100));
+  if (sZoomRange) sZoomRange.value = String(zoomPercent);
+  if (sZoomVal) sZoomVal.textContent = `${zoomPercent}%`;
+  syncStudioCanvasSize();
+ }
+
+ function syncStudioCanvasSize() {
+  if (!sCanvas) return;
+  sCanvas.width = gridSize;
+  sCanvas.height = gridSize;
+  const basePx = window.innerWidth <= 620 ? Math.min(340, window.innerWidth - 80) : 440;
+  const scaledPx = Math.round(basePx * (zoomPercent / 100));
+  sCanvas.style.width = `${scaledPx}px`;
+  sCanvas.style.height = `${scaledPx}px`;
+  if (sResBadge) {
+   sResBadge.textContent = `${gridSize}x${gridSize} · Transparent PNG`;
+  }
+ }
+
+ function renderStudioCanvas() {
+  if (!sCanvas) return;
+  const ctx = sCanvas.getContext("2d");
+  if (!ctx) return;
+  const imgData = ctx.createImageData(gridSize, gridSize);
+  imgData.data.set(pixelGrid);
+  ctx.imageSmoothingEnabled = false;
+  ctx.putImageData(imgData, 0, 0);
+ }
+
+ function getCellFromPointerEvent(e) {
+  if (!sCanvas) return null;
+  const rect = sCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const relX = (e.clientX - rect.left) / rect.width;
+  const relY = (e.clientY - rect.top) / rect.height;
+  const x = Math.floor(relX * gridSize);
+  const y = Math.floor(relY * gridSize);
+  if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return null;
+  return { x, y };
+ }
+
+ function setPixelRgba(x, y, r, g, b, a) {
+  if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return;
+  const idx = (y * gridSize + x) * 4;
+  pixelGrid[idx] = r;
+  pixelGrid[idx + 1] = g;
+  pixelGrid[idx + 2] = b;
+  pixelGrid[idx + 3] = a;
+ }
+
+ function getPixelRgba(x, y) {
+  const idx = (y * gridSize + x) * 4;
+  return [pixelGrid[idx], pixelGrid[idx + 1], pixelGrid[idx + 2], pixelGrid[idx + 3]];
+ }
+
+ function paintBrushAt(cx, cy, mode) {
+  const half = Math.floor(brushSize / 2);
+  const [r, g, b, a] = mode === "eraser" ? [0, 0, 0, 0] : [...hexToRgba(studioColor)];
+  for (let dy = 0; dy < brushSize; dy++) {
+   for (let dx = 0; dx < brushSize; dx++) {
+    setPixelRgba(cx - half + dx, cy - half + dy, r, g, b, a);
+   }
+  }
+  renderStudioCanvas();
+ }
+
+ function floodFillAt(startX, startY) {
+  const [tr, tg, tb, ta] = getPixelRgba(startX, startY);
+  const [nr, ng, nb, na] = hexToRgba(studioColor);
+  if (tr === nr && tg === ng && tb === nb && ta === na) return;
+
+  const visited = new Uint8Array(gridSize * gridSize);
+  const queue = [[startX, startY]];
+  visited[startY * gridSize + startX] = 1;
+
+  while (queue.length > 0) {
+   const [x, y] = queue.shift();
+   const [cr, cg, cb, ca] = getPixelRgba(x, y);
+   if (cr !== tr || cg !== tg || cb !== tb || ca !== ta) continue;
+
+   setPixelRgba(x, y, nr, ng, nb, na);
+
+   const neighbors = [
+    [x + 1, y],
+    [x - 1, y],
+    [x, y + 1],
+    [x, y - 1]
+   ];
+   for (const [nx, ny] of neighbors) {
+    if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+    const nIdx = ny * gridSize + nx;
+    if (visited[nIdx]) continue;
+    visited[nIdx] = 1;
+    queue.push([nx, ny]);
+   }
+  }
+  renderStudioCanvas();
+ }
+
+ function handleStudioPointerDown(e) {
+  if (activeJob) return;
+  const cell = getCellFromPointerEvent(e);
+  if (!cell) return;
+
+  if (studioTool === "eyedropper") {
+   const [r, g, b, a] = getPixelRgba(cell.x, cell.y);
+   if (a > 0) {
+    setStudioColor(rgbaToHex(r, g, b));
+    setStudioTool("pencil");
+   } else {
+    noticeText("Selected pixel is transparent.", false);
+   }
+   return;
+  }
+
+  if (studioTool === "zoom") {
+   const nextZoom = zoomPercent >= 400 ? 100 : zoomPercent + 50;
+   applyZoom(nextZoom);
+   return;
+  }
+
+  clearNotice();
+  pushUndoSnapshot();
+
+  if (studioTool === "bucket") {
+   floodFillAt(cell.x, cell.y);
+   return;
+  }
+
+  isDrawing = true;
+  lastPaintedCell = `${cell.x},${cell.y}`;
+  paintBrushAt(cell.x, cell.y, studioTool);
+ }
+
+ function handleStudioPointerMove(e) {
+  const cell = getCellFromPointerEvent(e);
+  if (cell) {
+   if (sCoords) sCoords.textContent = `X: ${cell.x} · Y: ${cell.y}`;
+  }
+  if (!isDrawing || !cell) return;
+  const key = `${cell.x},${cell.y}`;
+  if (key === lastPaintedCell) return;
+  lastPaintedCell = key;
+  paintBrushAt(cell.x, cell.y, studioTool);
+ }
+
+ function handleStudioPointerUp() {
+  isDrawing = false;
+  lastPaintedCell = null;
+ }
+
+ function setStudioTool(tool) {
+  studioTool = tool;
+  for (const btn of sToolButtons) {
+   btn.classList.toggle("active", btn.dataset.studioTool === studioTool);
+  }
+ }
+
+ async function importPngToStudio(file) {
+  if (!file) return;
+  clearNotice();
+  const isPng = file.type === "image/png" || file.name.toLowerCase().endsWith(".png");
+  if (!isPng) {
+   return noticeText("Only .png images are allowed in Studio import.", true);
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+   const img = await new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Could not read PNG file."));
+    image.src = url;
+   });
+
+   const w = img.naturalWidth || img.width;
+   const h = img.naturalHeight || img.height;
+   const validSquare = w === h && STUDIO_VALID_SIZES.includes(w);
+   if (!validSquare) {
+    return noticeText(
+     `Invalid PNG resolution (${w}x${h}). Allowed resolutions: 16x16, 32x32, 64x64, 128x128, 256x256, 512x512.`,
+     true
+    );
+   }
+
+   pushUndoSnapshot();
+   gridSize = w;
+   if (sGridSizeSelect) sGridSizeSelect.value = String(gridSize);
+   syncStudioCanvasSize();
+
+   const off = document.createElement("canvas");
+   off.width = gridSize;
+   off.height = gridSize;
+   const octx = off.getContext("2d");
+   octx.clearRect(0, 0, gridSize, gridSize);
+   octx.imageSmoothingEnabled = false;
+   octx.drawImage(img, 0, 0, gridSize, gridSize);
+   const data = octx.getImageData(0, 0, gridSize, gridSize).data;
+   pixelGrid = new Uint8Array(data);
+   renderStudioCanvas();
+   noticeText(`Imported ${gridSize}x${gridSize} PNG successfully.`, false);
+  } catch (err) {
+   noticeText(err?.message || "Failed to import PNG.", true);
+  } finally {
+   URL.revokeObjectURL(url);
+   if (sPngInput) sPngInput.value = "";
+  }
+ }
+
+ function exportStudioPngBlob() {
+  return new Promise((resolve, reject) => {
+   const off = document.createElement("canvas");
+   off.width = gridSize;
+   off.height = gridSize;
+   const ctx = off.getContext("2d");
+   if (!ctx) return reject(new Error("Canvas context unavailable"));
+   const imgData = ctx.createImageData(gridSize, gridSize);
+   imgData.data.set(pixelGrid);
+   ctx.putImageData(imgData, 0, 0);
+   off.toBlob(blob => {
+    if (!blob) return reject(new Error("Could not export PNG"));
+    resolve(blob);
+   }, "image/png");
+  });
+ }
+
+ async function downloadStudioPng() {
+  try {
+   const blob = await exportStudioPngBlob();
+   const url = URL.createObjectURL(blob);
+   const a = document.createElement("a");
+   a.href = url;
+   a.download = `kodamesh-${studioMode}-${gridSize}x${gridSize}.png`;
+   document.body.appendChild(a);
+   a.click();
+   document.body.removeChild(a);
+   URL.revokeObjectURL(url);
+  } catch (err) {
+   noticeText(err?.message || "Failed to download PNG.", true);
+  }
+ }
+
+ async function uploadStudioAsset() {
+  if (activeJob) return;
+  if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
+   return noticeText("The API address has not been configured in js/config.js.", true);
+  }
+
+  clearNotice();
+  activeJob = true;
+  updateButton();
+
+  if (sTerminal) sTerminal.classList.remove("hidden");
+  if (sTerminalOutput) sTerminalOutput.replaceChildren();
+  if (sTerminalState) sTerminalState.textContent = "UPLOADING";
+
+  stopAnimTimer();
+  shown = 0;
+  target = 0;
+  applyPercentDom(5);
+  setTarget(15, studioMode === "mesh" ? "Preparing transparent PNG & Mesh..." : "Preparing transparent PNG...");
+  log(`> Studio mode: ${studioMode === "mesh" ? "Mesh Creator" : "Texture Creator"} (${gridSize}x${gridSize})`);
+
+  try {
+   const pngBlob = await exportStudioPngBlob();
+   const form = new FormData();
+   form.append("mode", studioMode);
+   form.append("gridSize", String(gridSize));
+   form.append("texture", pngBlob, `studio_${gridSize}x${gridSize}.png`);
+
+   setTarget(35, "Uploading to Roblox...");
+   const data = await read(await postForm(api("/api/studio/upload"), form, frac => {
+    setTarget(15 + frac * 25, "Uploading PNG to server...");
+   }));
+
+   setTarget(85, "Finalizing Roblox asset IDs...");
+   if (data.meshId) {
+    log(`> TextureID: ${data.textureId}`);
+    log(`> MeshContentID: ${data.meshId}`);
+   } else {
+    log(`> TextureID: ${data.textureId}`);
+   }
+
+   await finishProgress(500, "Studio upload completed");
+   openStudioResultModal({
+    textureId: data.textureId,
+    meshId: data.meshId || "",
+    mode: studioMode
+   });
+  } catch (err) {
+   stopAnimTimer();
+   if (sTerminalState) sTerminalState.textContent = "FAILED";
+   const msg = err?.status
+    ? `HTTP ${err.status}: ${err.message}`
+    : (err?.message || "Studio upload failed.");
+   log(`! ${msg}`, "warning");
+   noticeText(msg, true);
+  } finally {
+   activeJob = false;
+   updateButton();
+  }
+ }
+
+ function initStudioPalette() {
+  if (!sPalette) return;
+  sPalette.replaceChildren();
+  for (const hex of STUDIO_PALETTE) {
+   const btn = document.createElement("button");
+   btn.type = "button";
+   btn.className = "studio-swatch-btn";
+   btn.style.background = hex;
+   btn.title = hex;
+   btn.setAttribute("aria-label", `Select color ${hex}`);
+   btn.addEventListener("click", () => {
+    setStudioColor(hex);
+    if (studioTool === "eraser" || studioTool === "zoom") {
+     setStudioTool("pencil");
+    }
+   });
+   sPalette.appendChild(btn);
   }
  }
 
@@ -1073,6 +1633,22 @@
   });
  }
 
+ studioNavToggle?.addEventListener("click", e => {
+  e.stopPropagation();
+  if (activeJob || !studioDropdown) return;
+  const opening = studioDropdown.classList.contains("hidden");
+  studioDropdown.classList.toggle("hidden", !opening);
+  studioNavToggle.setAttribute("aria-expanded", String(opening));
+ });
+
+ for (const item of studioDropdownItems) {
+  item.addEventListener("click", e => {
+   e.stopPropagation();
+   if (activeJob) return;
+   switchPage("studio", item.dataset.studioMode);
+  });
+ }
+
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
  zone?.addEventListener("keydown", e => {
@@ -1132,6 +1708,11 @@
  }
 
  document.addEventListener("click", e => {
+  if (studioDropdown && !studioDropdown.classList.contains("hidden")) {
+   if (!studioDropdown.contains(e.target) && !studioNavToggle?.contains(e.target)) {
+    closeStudioMenu();
+   }
+  }
   if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
    if (!rModeMenu.contains(e.target) && !rModeToggle?.contains(e.target)) {
     rModeMenu.classList.add("hidden");
@@ -1186,14 +1767,80 @@
   });
  });
 
+ // Studio events
+ sImportBtn?.addEventListener("click", () => sPngInput?.click());
+ sPngInput?.addEventListener("change", e => importPngToStudio(e.target.files?.[0]));
+ sDownloadBtn?.addEventListener("click", downloadStudioPng);
+ sUndoBtn?.addEventListener("click", undoStudio);
+ sRedoBtn?.addEventListener("click", redoStudio);
+ sClearBtn?.addEventListener("click", () => {
+  pushUndoSnapshot();
+  pixelGrid.fill(0);
+  renderStudioCanvas();
+ });
+
+ sGridSizeSelect?.addEventListener("change", e => setStudioGridSize(e.target.value));
+ sPixelSizeRange?.addEventListener("input", e => {
+  brushSize = Math.max(1, Math.min(8, Number(e.target.value) || 1));
+  if (sPixelSizeVal) sPixelSizeVal.textContent = String(brushSize);
+ });
+ sZoomRange?.addEventListener("input", e => applyZoom(e.target.value));
+
+ for (const btn of sToolButtons) {
+  btn.addEventListener("click", () => setStudioTool(btn.dataset.studioTool));
+ }
+
+ sColorPicker?.addEventListener("input", e => setStudioColor(e.target.value, true));
+ sHexInput?.addEventListener("input", e => {
+  const norm = normalizeHex6(e.target.value);
+  if (norm) setStudioColor(norm, false);
+ });
+ sHexInput?.addEventListener("blur", () => {
+  if (sHexInput) sHexInput.value = studioColor;
+ });
+
+ sCanvas?.addEventListener("pointerdown", handleStudioPointerDown);
+ window.addEventListener("pointermove", handleStudioPointerMove);
+ window.addEventListener("pointerup", handleStudioPointerUp);
+ window.addEventListener("resize", () => {
+  if (currentPage === "studio") syncStudioCanvasSize();
+ });
+
+ sUploadBtn?.addEventListener("click", uploadStudioAsset);
+
+ closeStudioResult?.addEventListener("click", closeStudioResultModal);
+ studioResultModal?.addEventListener("click", e => {
+  if (e.target === studioResultModal) closeStudioResultModal();
+ });
+ copyStudioTextureId?.addEventListener("click", () => {
+  if (!studioTextureIdInput?.value) return;
+  copyText(studioTextureIdInput.value, copyStudioTextureId, "Copy");
+ });
+ copyStudioMeshId?.addEventListener("click", () => {
+  if (!studioMeshIdInput?.value) return;
+  copyText(studioMeshIdInput.value, copyStudioMeshId, "Copy");
+ });
+
  closeResults?.addEventListener("click", () => reset(currentPage));
  modal?.addEventListener("click", e => { if (e.target === modal) reset(currentPage); });
- document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) reset(currentPage); });
+ document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+   closeStudioMenu();
+   if (studioModalOpen) closeStudioResultModal();
+   else if (modalOpen) reset(currentPage);
+  }
+ });
 
  copyMain?.addEventListener("click", () => {
   if (!mainOutput?.value) return;
   copyText(mainOutput.value, copyMain, "Copy JSON");
  });
+
+ initStudioPalette();
+ setStudioColor("#0f172a");
+ syncStudioCanvasSize();
+ renderStudioCanvas();
+ applyStudioModeUi("mesh");
 
  renderRecolorItems();
  setRecolorMode("tint");
