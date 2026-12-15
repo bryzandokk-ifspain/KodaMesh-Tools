@@ -289,6 +289,20 @@
  const sProgressTrack = $("studio-progress-track");
  const sProgressFill = $("studio-progress-fill");
 
+ // Dedicated cell grid overlay canvas inside #studio-canvas-stage
+ const sGridCanvas = (() => {
+  if (!sCanvasStage || !sCanvas) return null;
+  const c = document.createElement("canvas");
+  c.id = "studio-grid-overlay";
+  c.setAttribute("aria-hidden", "true");
+  c.style.position = "absolute";
+  c.style.inset = "0";
+  c.style.pointerEvents = "none";
+  c.style.display = "block";
+  sCanvasStage.appendChild(c);
+  return c;
+ })();
+
  let currentPage = "home";
  let studioMode = "mesh"; // "mesh" | "texture"
  let selectedFile = null;
@@ -549,6 +563,7 @@
   if (currentPage === "studio") {
    if (mode) applyStudioModeUi(mode);
    else applyStudioModeUi(studioMode);
+   syncStudioCanvasSize();
    renderStudioCanvas();
   }
   if (currentPage === "library") renderLibrary();
@@ -718,6 +733,24 @@
   updateButton();
  }
 
+ function resetStudioTerminalAndNotice() {
+  stopAnimTimer();
+  shown = 0;
+  target = 0;
+  if (sTerminal) sTerminal.classList.add("hidden");
+  if (sTerminalOutput) sTerminalOutput.replaceChildren();
+  if (sTerminalState) sTerminalState.textContent = "INITIALIZING";
+  if (sProgressLabel) sProgressLabel.textContent = "1%";
+  if (sProgressStatus) sProgressStatus.textContent = "Preparing upload";
+  if (sProgressFill) sProgressFill.style.width = "0%";
+  if (sProgressTrack) sProgressTrack.setAttribute("aria-valuenow", "0");
+  if (sNotice) {
+   sNotice.textContent = "";
+   sNotice.classList.add("hidden");
+   sNotice.classList.remove("error");
+  }
+ }
+
  function reset(targetMode = currentPage) {
   stopAnimTimer();
   resultsShown = false;
@@ -751,13 +784,7 @@
    if (rProgressFill) rProgressFill.style.width = "0%";
    if (rProgressTrack) rProgressTrack.setAttribute("aria-valuenow", "0");
   } else if (targetMode === "studio") {
-   if (sTerminal) sTerminal.classList.add("hidden");
-   if (sTerminalOutput) sTerminalOutput.replaceChildren();
-   if (sTerminalState) sTerminalState.textContent = "INITIALIZING";
-   if (sProgressLabel) sProgressLabel.textContent = "1%";
-   if (sProgressStatus) sProgressStatus.textContent = "Preparing upload";
-   if (sProgressFill) sProgressFill.style.width = "0%";
-   if (sProgressTrack) sProgressTrack.setAttribute("aria-valuenow", "0");
+   resetStudioTerminalAndNotice();
   } else {
    selectedFile = null;
    if (input) input.value = "";
@@ -790,7 +817,11 @@
   if (studioResultModal) {
    studioResultModal.classList.add("hidden");
   }
+  if (studioTextureIdInput) studioTextureIdInput.value = "";
+  if (studioMeshIdInput) studioMeshIdInput.value = "";
+  studioMeshIdCard?.classList.add("hidden");
   studioModalOpen = false;
+  resetStudioTerminalAndNotice();
   updateButton();
  }
 
@@ -1224,16 +1255,76 @@
   syncStudioCanvasSize();
  }
 
+ function renderGridOverlay(displayPx) {
+  if (!sGridCanvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  sGridCanvas.style.width = `${displayPx}px`;
+  sGridCanvas.style.height = `${displayPx}px`;
+  sGridCanvas.width = Math.round(displayPx * dpr);
+  sGridCanvas.height = Math.round(displayPx * dpr);
+
+  const gctx = sGridCanvas.getContext("2d");
+  if (!gctx) return;
+  gctx.clearRect(0, 0, sGridCanvas.width, sGridCanvas.height);
+
+  const cellPx = displayPx / gridSize;
+  if (cellPx < 3) return;
+
+  const majorStep = gridSize >= 128 ? 16 : gridSize >= 64 ? 8 : 4;
+  const scaledCell = cellPx * dpr;
+  const totalPx = sGridCanvas.width;
+
+  gctx.save();
+  gctx.lineWidth = Math.max(1, dpr);
+
+  // Minor grid lines per cell
+  gctx.strokeStyle = cellPx >= 8 ? "rgba(15, 23, 42, 0.16)" : "rgba(15, 23, 42, 0.10)";
+  gctx.beginPath();
+  for (let i = 1; i < gridSize; i++) {
+   if (i % majorStep === 0) continue;
+   const pos = Math.round(i * scaledCell) + 0.5;
+   gctx.moveTo(pos, 0);
+   gctx.lineTo(pos, totalPx);
+   gctx.moveTo(0, pos);
+   gctx.lineTo(totalPx, pos);
+  }
+  gctx.stroke();
+
+  // Major guide lines every majorStep cells
+  gctx.strokeStyle = "rgba(35, 120, 203, 0.34)";
+  gctx.beginPath();
+  for (let i = majorStep; i < gridSize; i += majorStep) {
+   const pos = Math.round(i * scaledCell) + 0.5;
+   gctx.moveTo(pos, 0);
+   gctx.lineTo(pos, totalPx);
+   gctx.moveTo(0, pos);
+   gctx.lineTo(totalPx, pos);
+  }
+  gctx.stroke();
+  gctx.restore();
+ }
+
  function syncStudioCanvasSize() {
   if (!sCanvas) return;
   sCanvas.width = gridSize;
   sCanvas.height = gridSize;
   const basePx = window.innerWidth <= 620 ? Math.min(340, window.innerWidth - 80) : 440;
-  const scaledPx = Math.round(basePx * (zoomPercent / 100));
+  const cellTargetPx = gridSize <= 16 ? 28 : gridSize <= 32 ? 14 : 440 / gridSize;
+  const unzoomedPx = Math.max(basePx, Math.min(880, Math.round(cellTargetPx * gridSize)));
+  const scaledPx = Math.round(unzoomedPx * (zoomPercent / 100));
+
   sCanvas.style.width = `${scaledPx}px`;
   sCanvas.style.height = `${scaledPx}px`;
+  if (sCanvasStage) {
+   const checkerSize = Math.max(6, Math.min(24, Math.round((scaledPx / gridSize) * (gridSize > 64 ? 4 : 1))));
+   sCanvasStage.style.backgroundSize = `${checkerSize * 2}px ${checkerSize * 2}px`;
+   sCanvasStage.style.backgroundPosition = `0 0, 0 ${checkerSize}px, ${checkerSize}px -${checkerSize}px, -${checkerSize}px 0`;
+  }
+  renderGridOverlay(scaledPx);
+
+  const cellScreenPx = (scaledPx / gridSize).toFixed(1);
   if (sResBadge) {
-   sResBadge.textContent = `${gridSize}x${gridSize} · Transparent PNG`;
+   sResBadge.textContent = `${gridSize}x${gridSize} cells (${cellScreenPx}px/cell) · Transparent PNG`;
   }
  }
 
