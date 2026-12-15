@@ -1,6 +1,7 @@
 const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const axios = require('axios');
 const FormData = require('form-data');
 const unzipper = require('unzipper');
@@ -15,13 +16,9 @@ const { runSkyOverlayOnly, runBlocksOverlayOnly } = require('./overlay-engine');
 const zstdCompressSync = zlib.zstdCompressSync;
 const zstdDecompressSync = zlib.zstdDecompressSync;
 
-// ============================================================
-// CONFIG
-// ============================================================
-
 const VALID_SIZES = [16, 32, 64, 128, 256, 512];
 const FINAL_SIZE = 1024;
-const CONCURRENCY = 8;                       // CPU-side preparation (sharp / mesh generation)
+const CONCURRENCY = 8;
 const MAX_RETRIES = 2;
 const RETRY_BASE_DELAY = 400;
 
@@ -30,38 +27,25 @@ const envInt = (name, fallback) => {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 };
 
-// Keep image-processing memory low on small servers (Render's free plan has 512 MB).
 sharp.cache(false);
 sharp.concurrency(envInt('SHARP_CONCURRENCY', 2));
 
-// Base URL of the Roblox Open Cloud API (overridable only for local testing).
 const ROBLOX_API_BASE = String(process.env.ROBLOX_API_BASE || 'https://apis.roblox.com').replace(/\/+$/, '');
-
-// How many uploads (create + wait-until-processed) may be in flight at once.
-// A whole pack is about 55 assets, so by default nothing has to wait for a free slot.
 const UPLOAD_MAX_IN_FLIGHT = envInt('UPLOAD_MAX_IN_FLIGHT', 64);
 
-// Request budgets per rolling 60 s. Roblox limits are per API-key owner, so these
-// are shared by every conversion running on this server. If your logs show
-// "[ROBLOX] 429", lower them with the env vars below.
 const CREATE_PER_MIN = envInt('ROBLOX_CREATE_PER_MIN', 110);
 const INQUIRY_PER_MIN = envInt('ROBLOX_INQUIRY_PER_MIN', 110);
 const PERMISSION_PER_MIN = envInt('ROBLOX_PERMISSION_PER_MIN', 80);
 const LUAU_PER_MIN = envInt('ROBLOX_LUAU_PER_MIN', 90);
 
-// Bump MESH_GENERATOR_VERSION whenever the mesh generator changes its output,
-// otherwise cached models built by the old generator would be reused.
 const MESH_GENERATOR_VERSION = 1;
 const MESH_THICKNESS = 0.10;
 
 const ASSET_POLL_ATTEMPTS = 150;
-const LUAU_POLL_FIRST_DELAY = 800;
-const LUAU_POLL_INTERVAL = 450;
+const LUAU_POLL_FIRST_DELAY = 600;
+const LUAU_POLL_INTERVAL = 400;
 const LUAU_POLL_ATTEMPTS = 300;
 
-// Smart polling. The status-check budget is limited (per minute), so asking too
-// early just burns it. We learn how long Roblox usually takes for images and for
-// 3D models (and remember it between restarts) and ask right when it is likely done.
 const LATENCY_PRIOR = { Image: 1500, Model: 4500 };
 const latencyEma = {
     Image: assetCache.getMeta('latency_Image'),
@@ -72,9 +56,9 @@ const expectedLatency = assetType => latencyEma[latencyKey(assetType)] ?? LATENC
 
 function nextPollDelay(assetType, attempt, elapsedMs) {
     const expected = expectedLatency(assetType);
-    if (attempt === 0) return Math.max(350, Math.round(expected * 0.95 - elapsedMs));
-    const step = Math.min(1500, Math.max(400, Math.round(expected * 0.2)));
-    return attempt < 8 ? step : Math.min(2500, step * 2);
+    if (attempt === 0) return Math.max(300, Math.round(expected * 0.9 - elapsedMs));
+    const step = Math.min(1200, Math.max(350, Math.round(expected * 0.2)));
+    return attempt < 8 ? step : Math.min(2200, step * 2);
 }
 
 function recordLatency(assetType, ms) {
@@ -85,11 +69,6 @@ function recordLatency(assetType, ms) {
     assetCache.setMeta(`latency_${key}`, latencyEma[key]);
 }
 
-/**
- * Sliding-window rate limiter. Allows bursts up to `limit` requests per window
- * (Roblox limits are "N per minute", not "one every X ms") and backs off
- * automatically when Roblox answers 429.
- */
 class SlidingWindowLimiter {
     constructor(limitPerWindow, windowMs = 60000) {
         this.ceiling = limitPerWindow;
@@ -113,11 +92,10 @@ class SlidingWindowLimiter {
     penalize(waitMs) {
         const now = Date.now();
         this.pausedUntil = Math.max(this.pausedUntil, now + Math.min(Math.max(waitMs || 1000, 250), 30000));
-        // Roblox just told us the real limit: it is about how many requests we got through this window.
         const observed = this.stamps.filter(t => now - t < this.windowMs).length;
         this.max = Math.max(10, Math.min(this.max, observed - 2));
         this.limit = this.max;
-        this.recoverAt = now + 10 * 60 * 1000;       // probe a little higher again after 10 quiet minutes
+        this.recoverAt = now + 10 * 60 * 1000;
         this._drain();
     }
 
@@ -163,7 +141,7 @@ class Semaphore {
             return await fn();
         } finally {
             const next = this.waiters.shift();
-            if (next) next();       // hand the slot straight to the next waiter
+            if (next) next();
             else this.active--;
         }
     }
@@ -188,10 +166,6 @@ function getRetryAfterMs(error) {
 const UNIVERSE_ID = process.env.ROBLOX_UNIVERSE_ID || '10764746325';
 const PLACE_ID = process.env.ROBLOX_PLACE_ID || '113531224892646';
 
-// ============================================================
-// MESH ROTATIONS & PATHS
-// ============================================================
-
 const ROTATION_X = 90;
 const ROTATION_Y = -45;
 const ROTATION_Z = 0;
@@ -202,41 +176,18 @@ const SKY_PATH = 'assets/minecraft/mcpatcher/sky/world0';
 const GUI_ICONS_PATH = 'assets/minecraft/textures/gui/icons.png';
 
 const REQUIRED_IMAGES = [
-    'apple_golden.png',
-    'bow_pulling_0.png',
-    'bow_pulling_1.png',
-    'bow_pulling_2.png',
-    'bow_standby.png',
-    'diamond.png',
-    'diamond_sword.png',
-    'diamond_pickaxe.png',
-    'diamond_axe.png',
-    'emerald.png',
-    'ender_pearl.png',
-    'gold_sword.png',
-    'gold_pickaxe.png',
-    'gold_axe.png',
-    'iron_ingot.png',
-    'iron_sword.png',
-    'iron_pickaxe.png',
-    'iron_axe.png',
-    'wood_pickaxe.png',
-    'wood_sword.png',
-    'wood_axe.png',
-    'shears.png',
-    'potion_bottle_empty.png',
-    'fireball.png'
+    'apple_golden.png', 'bow_pulling_0.png', 'bow_pulling_1.png', 'bow_pulling_2.png',
+    'bow_standby.png', 'diamond.png', 'diamond_sword.png', 'diamond_pickaxe.png',
+    'diamond_axe.png', 'emerald.png', 'ender_pearl.png', 'gold_sword.png',
+    'gold_pickaxe.png', 'gold_axe.png', 'iron_ingot.png', 'iron_sword.png',
+    'iron_pickaxe.png', 'iron_axe.png', 'wood_pickaxe.png', 'wood_sword.png',
+    'wood_axe.png', 'shears.png', 'potion_bottle_empty.png', 'fireball.png'
 ];
 
 const WOOL_IMAGES = [
-    'wool_colored_green.png',
-    'wool_colored_blue.png',
-    'wool_colored_orange.png',
-    'wool_colored_gray.png',
-    'wool_colored_cyan.png',
-    'wool_colored_yellow.png',
-    'wool_colored_purple.png',
-    'wool_colored_red.png'
+    'wool_colored_green.png', 'wool_colored_blue.png', 'wool_colored_orange.png',
+    'wool_colored_gray.png', 'wool_colored_cyan.png', 'wool_colored_yellow.png',
+    'wool_colored_purple.png', 'wool_colored_red.png'
 ];
 
 const WOOL_MAPPINGS = {
@@ -251,17 +202,9 @@ const WOOL_MAPPINGS = {
 };
 
 const SKY_SOURCES = [
-    'cloud1.png',
-    'cloud2.png',
-    'starfield01.png',
-    'starfield02.png',
-    'starfield03.png',
-    'starfield04.png',
-    'skybox.png',
-    'skybox1.png',
-    'skybox2.png',
-    'skybox3.png',
-    'starfield.png'
+    'cloud1.png', 'cloud2.png', 'starfield01.png', 'starfield02.png',
+    'starfield03.png', 'starfield04.png', 'skybox.png', 'skybox1.png',
+    'skybox2.png', 'skybox3.png', 'starfield.png'
 ];
 
 const SKY_MAPPINGS = {
@@ -309,10 +252,6 @@ const AUTO_SELECTED_RESOURCES = [
     'sky',
     'crosshair'
 ];
-
-// ============================================================
-// BASE PACK
-// ============================================================
 
 const BASE_PACK = {
     "BlocksVPImage": "0",
@@ -417,10 +356,6 @@ const BASE_PACK = {
     "SkyFront": "0"
 };
 
-// ============================================================
-// MAIN PIPELINE
-// ============================================================
-
 async function createTextureBuffer(inputPath) {
     return sharp(inputPath)
         .ensureAlpha()
@@ -429,7 +364,82 @@ async function createTextureBuffer(inputPath) {
         .toBuffer();
 }
 
-// The person is asked for the sky only once, even if the job has to run a second time.
+// Fast standalone Studio upload for Texture Creator or Mesh Creator (<10s)
+async function uploadStudioAssetBuffer(pngBuffer, { mode = 'texture', gridSize = 16 } = {}) {
+    const sizeNum = Number(gridSize);
+    if (!VALID_SIZES.includes(sizeNum)) {
+        throw new Error(`Invalid grid size ${gridSize}. Allowed: ${VALID_SIZES.join(', ')}`);
+    }
+    const normalizedMode = String(mode).toLowerCase() === 'mesh' ? 'mesh' : 'texture';
+    const ctx = createJobContext(false);
+    const ts = Date.now();
+    const sourceHash = sha256(pngBuffer);
+
+    const texturePromise = uploadFromSource(
+        ctx,
+        `StudioTex|${sourceHash}|${FINAL_SIZE}`,
+        () => sharp(pngBuffer)
+            .ensureAlpha()
+            .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
+            .png({ compressionLevel: 6 })
+            .toBuffer(),
+        'Image',
+        `Studio_${sizeNum}_Tex_${ts}`,
+        `studio_${sizeNum}.png`,
+        'image/png'
+    ).done;
+
+    if (normalizedMode === 'texture') {
+        const textureId = String(await texturePromise);
+        await Promise.race([flushOpenUse(ctx), sleep(4000)]);
+        assetCache.saveSoon?.();
+        return { textureId, meshId: null };
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kodamesh-studio-'));
+    const imgPath = path.join(tmpDir, 'source.png');
+    const glbPath = path.join(tmpDir, 'mesh.glb');
+
+    try {
+        await fs.promises.writeFile(imgPath, pngBuffer);
+        const meshIdPromise = uploadFromSource(
+            ctx,
+            `StudioModel|${sourceHash}|${ROTATION_X},${ROTATION_Y},${ROTATION_Z}|${MESH_THICKNESS}|v${MESH_GENERATOR_VERSION}`,
+            async () => {
+                await generatePixelMeshGlb({
+                    imagePath: imgPath,
+                    outputPath: glbPath,
+                    originalSize: sizeNum,
+                    rotationX: ROTATION_X,
+                    rotationY: ROTATION_Y,
+                    rotationZ: ROTATION_Z,
+                    thickness: MESH_THICKNESS
+                });
+                return fs.promises.readFile(glbPath);
+            },
+            'Model',
+            `Studio_${sizeNum}_Mesh_${ts}`,
+            `studio_${sizeNum}.glb`,
+            'model/gltf-binary'
+        ).done;
+
+        const [textureId, modelId] = await Promise.all([texturePromise, meshIdPromise]);
+        const meshIds = await resolveMeshIds(ctx, [{ imageName: 'studio_mesh', modelId: String(modelId) }]);
+        const meshContentId = String(meshIds.studio_mesh || modelId);
+        await Promise.race([flushOpenUse(ctx), sleep(4000)]);
+        assetCache.saveSoon?.();
+
+        return {
+            textureId: String(textureId),
+            meshId: meshContentId
+        };
+    } finally {
+        try {
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch (_) {}
+    }
+}
+
 function rememberSkyChoice(interaction) {
     if (typeof interaction?.selectSky !== 'function') return interaction;
     let answer = null;
@@ -454,9 +464,6 @@ async function processPackFromDownload(
     try {
         return await runPackJob(stableInteraction, sourceZipBuffer, displayName, selectedResources, recolorHex, overlayType, false);
     } catch (error) {
-        // A cached asset can disappear on Roblox's side (deleted or moderated). When the Luau
-        // step fails while we were reusing cached ids, forget them and convert once more with
-        // fresh uploads instead of failing every future conversion.
         if (!error?.luauFailed || !error.cachedIds?.length) throw error;
         const removed = assetCache.forgetIds(error.cachedIds);
         console.warn(`[CACHE] Luau failed while reusing cached assets. Dropped ${removed} entries and retrying.`);
@@ -497,9 +504,6 @@ async function runPackJob(
 
     const ctx = createJobContext(skipCache);
 
-    // ------------------------------------------------------------
-    // Overlay-only modes (sky / blocks)
-    // ------------------------------------------------------------
     const modeOverlay = String(overlayType || '').trim().toLowerCase();
     if (modeOverlay === 'sky' || modeOverlay === 'blocks') {
         await updateProgress(interaction, 15, `Running ${modeOverlay} overlay...`);
@@ -540,9 +544,6 @@ async function runPackJob(
         };
     }
 
-    // ------------------------------------------------------------
-    // Full PortPack
-    // ------------------------------------------------------------
     const selectedSet = new Set(selectedResources || []);
     const selectedItemImages = REQUIRED_IMAGES.filter(imageName => selectedSet.has(`item:${imageName}`));
     const selectedWoolImages = WOOL_IMAGES.filter(woolName => selectedSet.has(`wool:${woolName}`));
@@ -607,10 +608,6 @@ async function runPackJob(
 
         const crosshairFile = crosshairSelected ? filesByName.get(GUI_ICONS_PATH.toLowerCase()) : null;
 
-        // --------------------------------------------------------
-        // Sky choice is asked RIGHT NOW, so the person's thinking time overlaps
-        // with all the uploads below instead of being added at the end.
-        // --------------------------------------------------------
         let selectedSkyName = null;
         let skyChoice = null;
         if (skySelected && foundSkyNames.length > 0) {
@@ -620,7 +617,7 @@ async function runPackJob(
             } else {
                 skyChoice = Promise.resolve().then(() => interaction.selectSky(foundSkyNames, foundSkyFiles));
             }
-            skyChoice.catch(() => {});      // surfaced when we await it below
+            skyChoice.catch(() => {});
         } else if (skySelected) {
             log('! No compatible sky images were found. Sky will keep default IDs.');
         }
@@ -628,9 +625,6 @@ async function runPackJob(
         const imagesDir = path.join(tempDir, 'images');
         fs.mkdirSync(imagesDir, { recursive: true });
 
-        // --------------------------------------------------------
-        // Extract everything in parallel
-        // --------------------------------------------------------
         await updateProgress(interaction, 6, `Extracting ${availableItemImages.length} item textures...`);
         await Promise.all([
             ...availableItemImages.map(async imageName => {
@@ -684,9 +678,6 @@ async function runPackJob(
 
         mark('read');
 
-        // --------------------------------------------------------
-        // Progress bookkeeping (monotonic, shared by every parallel upload)
-        // --------------------------------------------------------
         const meshRequired = availableItemImages.filter(imageName => IMAGE_MAPPINGS[imageName]?.mesh?.length > 0);
         const skyExpected = Boolean(skyChoice);
         const totalUnits = Math.max(
@@ -702,10 +693,6 @@ async function runPackJob(
 
         await updateProgress(interaction, 12, 'Uploading everything to Roblox in parallel...');
 
-        // --------------------------------------------------------
-        // Items: prepare (CPU) -> start uploads right away. Meshes go first because
-        // they are the slowest path (upload -> Roblox processing -> Luau -> MeshId).
-        // --------------------------------------------------------
         const generatedAssets = {};
         const woolAssets = {};
         const skyAssets = {};
@@ -773,8 +760,6 @@ async function runPackJob(
                 );
             }
 
-            // The CPU work is finished once both buffers exist. The uploads keep
-            // running in the background while the next item gets prepared.
             await Promise.all([texture.prepared, mesh ? mesh.prepared : null]);
 
             if (mesh) {
@@ -791,9 +776,6 @@ async function runPackJob(
         });
         mark('prepared');
 
-        // --------------------------------------------------------
-        // Everything else starts now and runs alongside the items
-        // --------------------------------------------------------
         const woolFlow = Promise.all(foundWoolNames.map(async woolName => {
             const woolPath = path.join(tempDir, `wool_${sanitizeFileName(woolName)}`);
             const sourceHash = sha256(await fs.promises.readFile(woolPath));
@@ -877,9 +859,6 @@ async function runPackJob(
 
             const skyHash = sha256(skyBuffer);
 
-            // The sky is decoded once and every face is cut from those pixels. Decoding a big
-            // sky six times (once per face) is slow and needs a lot of memory. When every face
-            // is already cached it is never decoded at all.
             let skyPixels = null;
             const getSkyPixels = () => {
                 if (!skyPixels) {
@@ -906,7 +885,7 @@ async function runPackJob(
                             kernel: sharp.kernel.lanczos3,
                             withoutEnlargement: false
                         })
-                        .png({ compressionLevel: 6, force: true })      // much faster than level 9 + adaptive filtering
+                        .png({ compressionLevel: 6, force: true })
                         .toBuffer();
                 };
 
@@ -924,7 +903,6 @@ async function runPackJob(
             });
         })();
 
-        // Meshes: as soon as the models are processed, ONE Luau task reads every MeshId.
         let modelEntries = [];
         const itemsFlow = (async () => {
             await Promise.all(modelJobs);
@@ -934,7 +912,6 @@ async function runPackJob(
                 .filter(imageName => generatedAssets[imageName]?.modelId)
                 .map(imageName => ({ imageName, modelId: generatedAssets[imageName].modelId }));
 
-            // Grant permissions for what is already uploaded while Luau runs.
             ctx.openUsePromises.push(flushOpenUse(ctx));
 
             if (modelEntries.length > 0) {
@@ -1046,10 +1023,6 @@ async function runPackJob(
     }
 }
 
-// ============================================================
-// HELPERS
-// ============================================================
-
 function detectCrosshairCrop(width, height) {
     if (width >= 16 && height >= 16) {
         const scale = width / 256;
@@ -1112,14 +1085,6 @@ async function confirmCropInvalidTextures(_context, invalidTextures) {
     return Array.isArray(invalidTextures) && invalidTextures.length > 0;
 }
 
-async function createTexture(inputPath, outputPath) {
-    await sharp(inputPath)
-        .ensureAlpha()
-        .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
-        .png()
-        .toFile(outputPath);
-}
-
 function buildFinalPack(generatedAssets, woolAssets, selectedResources) {
     const result = JSON.parse(JSON.stringify(BASE_PACK));
     const selectedSet = new Set(selectedResources || []);
@@ -1158,19 +1123,14 @@ function embedSkyIntoPack(packObj, skyAssets) {
     return packObj;
 }
 
-function extractValidSixHex(input) {
-    const raw = (input && typeof input === 'object' && input.hex !== undefined)
-        ? String(input.hex)
-        : String(input ?? '');
-    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-    if (cleaned.length === 3) return cleaned.split('').map(c => c + c).join('');
-    if (cleaned.length === 8) return cleaned.slice(0, 6);
-    if (cleaned.length === 6) return cleaned;
-    throw new Error('Invalid color. Enter a 6-digit HEX code, for example `FF0000`.');
-}
-
 function hexToHue(hex) {
-    const value = extractValidSixHex(hex);
+    const raw = (hex && typeof hex === 'object' && hex.hex !== undefined)
+        ? String(hex.hex)
+        : String(hex ?? '');
+    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    const value = cleaned.length === 3
+        ? cleaned.split('').map(c => c + c).join('')
+        : cleaned.slice(0, 6);
     const r = parseInt(value.slice(0, 2), 16) / 255;
     const g = parseInt(value.slice(2, 4), 16) / 255;
     const b = parseInt(value.slice(4, 6), 16) / 255;
@@ -1307,10 +1267,6 @@ async function applyRecolorToPngFile(filePath, recolorCfg) {
     fs.renameSync(outputPath, filePath);
 }
 
-// ============================================================
-// ROBLOX UPLOAD & LUAU
-// ============================================================
-
 function getRobloxCreds() {
     const apiKey = process.env.ROBLOX_API_KEY;
     const creatorId = process.env.ROBLOX_CREATOR_ID;
@@ -1324,9 +1280,9 @@ function getRobloxCreds() {
 
 function createJobContext(skipCache = false) {
     return {
-        skipCache,                     // true on the retry after a cache problem: always upload fresh
-        pendingOpenUse: new Map(),     // assetId -> Set of cache keys (permission still to grant)
-        cachedIds: new Set(),          // ids that came from the cache (to forget them if they turn out dead)
+        skipCache,
+        pendingOpenUse: new Map(),
+        cachedIds: new Set(),
         openUsePromises: [],
         stats: { creates: 0, polls: 0, cacheHits: 0 }
     };
@@ -1344,17 +1300,10 @@ function sha256(buffer) {
 }
 
 function trackJob(promise) {
-    promise.catch(() => {});           // never let a background rejection crash the server
+    promise.catch(() => {});
     return promise;
 }
 
-/**
- * One Roblox HTTP call with rate-limit awareness:
- *  - waits for a slot in `limiter` (if any)
- *  - 429 -> honours Retry-After and shrinks the limiter's budget for a while
- *  - network errors / 5xx / 408 -> short exponential backoff
- *  - other 4xx -> fails immediately (retrying a bad request only wastes time)
- */
 async function robloxRequest(limiter, fn, label, maxRetries = 3) {
     let lastError = null;
     let throttled = 0;
@@ -1456,10 +1405,6 @@ async function createAndWait(ctx, creds, buffer, assetType, name, filename, cont
     return String(assetId);
 }
 
-/**
- * Upload a buffer to Roblox, reusing a previous upload when the exact same bytes
- * were already uploaded (cache) or are being uploaded right now (in-flight dedupe).
- */
 async function uploadBuffer(ctx, buffer, assetType, name, filename, contentType) {
     const creds = getRobloxCreds();
     const key = `${creds.creatorKey}|${assetType}|${sha256(buffer)}`;
@@ -1490,14 +1435,6 @@ async function uploadBuffer(ctx, buffer, assetType, name, filename, contentType)
     return id;
 }
 
-/**
- * Like uploadBuffer, but keyed by the SOURCE of the asset (for example the pack's
- * original PNG) so a repeated conversion skips the CPU work too, not only the upload.
- *
- * Returns two promises:
- *   prepared - the bytes are ready (resolves right away on a cache hit)
- *   done     - the asset id
- */
 function uploadFromSource(ctx, sourceKey, makeBuffer, assetType, name, filename, contentType) {
     const creds = getRobloxCreds();
     const aliasKey = `${creds.creatorKey}|${sourceKey}`;
@@ -1517,33 +1454,10 @@ function uploadFromSource(ctx, sourceKey, makeBuffer, assetType, name, filename,
         queueOpenUse(ctx, id, aliasKey);
         return id;
     }));
-    // Nobody may be waiting on `prepared` (callers that only need the id ignore it), and an
-    // unhandled rejection would take the whole server down, so it is always tracked.
     const prepared = trackJob(buffered.then(() => undefined));
     return { prepared, done };
 }
 
-// Backwards-compatible helper: upload from a file path.
-async function uploadAsset(filePath, assetType, name, onProgress = () => {}, ctx = createJobContext()) {
-    const buffer = await fs.promises.readFile(filePath);
-    const isGlb = path.extname(filePath).toLowerCase() === '.glb';
-    const id = await uploadBuffer(
-        ctx,
-        buffer,
-        assetType,
-        name,
-        path.basename(filePath),
-        assetType === 'Model' ? (isGlb ? 'model/gltf-binary' : 'model/fbx') : 'image/png'
-    );
-    await flushOpenUse(ctx);
-    if (typeof onProgress === 'function') await onProgress(1);
-    return id;
-}
-
-/**
- * Grants "Open Use" (everyone can use the asset) to all pending assets in a few
- * batched requests instead of one request per asset.
- */
 async function flushOpenUse(ctx) {
     try {
         if (!ctx.pendingOpenUse.size) return;
@@ -1605,7 +1519,6 @@ async function extractAllMeshIdsWithLuau(entries) {
         })
         .join(',\n');
 
-    // All models are loaded in parallel (task.spawn) instead of one after another.
     const luauScript = `
 local InsertService = game:GetService("InsertService")
 local HttpService = game:GetService("HttpService")
@@ -1659,7 +1572,7 @@ return HttpService:JSONEncode(output)
     try {
         return await runLuauTask(apiKey, luauScript);
     } catch (error) {
-        error.luauFailed = true;        // lets the caller tell a Luau problem from any other failure
+        error.luauFailed = true;
         throw error;
     }
 }
@@ -1713,7 +1626,6 @@ async function runLuauTask(apiKey, luauScript) {
     throw new Error('Timeout expired in Luau');
 }
 
-/** MeshIds for the given models: cached ones are reused, the rest come from ONE Luau task. */
 async function resolveMeshIds(ctx, entries) {
     const { creatorKey } = getRobloxCreds();
     const result = {};
@@ -1779,30 +1691,6 @@ function sanitizeFileName(name) {
     return String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
-async function retryOperation(operation, label, maxRetries = MAX_RETRIES) {
-    let lastError = null;
-    const attempts = Math.max(maxRetries, 5);
-
-    for (let attempt = 0; attempt <= attempts; attempt++) {
-        try {
-            return await operation();
-        } catch (error) {
-            lastError = error;
-            const status = error?.response?.status;
-            const retryAfter = getRetryAfterMs(error);
-            if (attempt >= attempts) break;
-
-            const exponentialDelay = Math.min(60000, 5000 * Math.pow(2, attempt));
-            const delay = status === 429
-                ? (retryAfter > 0 ? retryAfter : exponentialDelay)
-                : Math.min(30000, RETRY_BASE_DELAY * Math.pow(2, attempt));
-            await sleep(delay);
-        }
-    }
-
-    throw new Error(`${label} failed after ${attempts + 1} attempts\n\n${lastError?.message || 'Unknown error'}`);
-}
-
 async function updateProgress(context, percent, status) {
     const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
     if (typeof context?.progress === 'function') {
@@ -1847,4 +1735,4 @@ async function portPack(
     );
 }
 
-module.exports = { portPack };
+module.exports = { portPack, uploadStudioAssetBuffer };
