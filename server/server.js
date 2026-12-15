@@ -7,15 +7,15 @@ const rateLimit = require('express-rate-limit');
 const crypto = require('node:crypto');
 const sharp = require('sharp');
 
-// A failure inside a background task must never take the whole server down:
-// log it (it shows up in the Render logs) and keep serving everyone else.
 process.on('unhandledRejection', reason => console.error('[UNHANDLED REJECTION]', reason));
 process.on('uncaughtException', error => console.error('[UNCAUGHT EXCEPTION]', error));
-const { portPack } = require('./portpack-engine');
+
+const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const MAX_UPLOAD = 100 * 1024 * 1024;
+const MAX_STUDIO_PNG = 15 * 1024 * 1024;
 const JOB_TTL = 60 * 60 * 1000;
 const SKY_SELECTION_TTL = 15 * 60 * 1000;
 const jobs = new Map();
@@ -57,6 +57,13 @@ const createLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Conversion limit reached. Please try again later.' }
 });
+const studioLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Studio upload limit reached. Please try again later.' }
+});
 const jobPollLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 600,
@@ -72,6 +79,18 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     if (!String(file.originalname || '').toLowerCase().endsWith('.zip')) {
       return cb(new Error('Only .zip resource packs are accepted.'));
+    }
+    cb(null, true);
+  }
+});
+
+const studioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_STUDIO_PNG, files: 1, fields: 8 },
+  fileFilter: (_req, file, cb) => {
+    const isPng = file.mimetype === 'image/png' || String(file.originalname || '').toLowerCase().endsWith('.png');
+    if (!isPng) {
+      return cb(new Error('Only .png files are accepted for Studio upload.'));
     }
     cb(null, true);
   }
@@ -114,8 +133,6 @@ function parseRecolorOptions(body) {
   };
 }
 
-// Sky previews are built only when the browser asks for them, one at a time, so a
-// huge sky never costs memory or CPU while the conversion itself is running.
 let previewQueue = Promise.resolve();
 
 function buildSkyPreview(buffer) {
@@ -158,6 +175,30 @@ function safeError(error) {
 }
 
 app.get('/api/health', (_req, res) => res.json({ success: true, service: 'KodaMesh PortPack API' }));
+
+app.post('/api/studio/upload', studioLimiter, (req, res) => {
+  studioUpload.single('texture')(req, res, async error => {
+    if (error) {
+      return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: error.message });
+    }
+    try {
+      if (!req.file?.buffer) {
+        return res.status(400).json({ error: 'Missing texture PNG file.' });
+      }
+      const mode = String(req.body?.mode || 'texture').toLowerCase() === 'mesh' ? 'mesh' : 'texture';
+      const gridSize = Number(req.body?.gridSize || 16);
+      const outcome = await uploadStudioAssetBuffer(req.file.buffer, { mode, gridSize });
+      return res.json({
+        success: true,
+        textureId: outcome.textureId,
+        meshId: outcome.meshId || null
+      });
+    } catch (uploadError) {
+      console.error('[STUDIO UPLOAD]', uploadError);
+      return res.status(400).json({ error: safeError(uploadError) });
+    }
+  });
+});
 
 app.post('/api/portpack', createLimiter, (req, res) => {
   upload.single('pack')(req, res, async error => {
@@ -222,7 +263,6 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               if (typeof line === 'string' && job.logs[job.logs.length - 1] !== line) job.logs.push(line);
             },
             async (skyNames, skyFilesOrPreviews) => {
-              // The pack's own sky files are kept as they are; previews are made on demand.
               for (const skyName of skyNames) {
                 const entry = skyFilesOrPreviews?.[skyName];
                 if (entry && typeof entry.buffer === 'function') {
