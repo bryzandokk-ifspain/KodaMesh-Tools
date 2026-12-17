@@ -166,6 +166,12 @@
  const studioDropdown = $("studio-dropdown");
  const studioDropdownItems = Array.from(document.querySelectorAll("[data-studio-mode]"));
 
+ const studioBetaModal = $("studio-beta-modal");
+ const closeStudioBeta = $("close-studio-beta");
+ const studioBetaCopy = $("studio-beta-copy");
+ const studioBetaCancel = $("studio-beta-cancel");
+ const studioBetaContinue = $("studio-beta-continue");
+
  const modal = $("results-modal");
  const closeResults = $("close-results");
  const mainOutput = $("main-output");
@@ -305,6 +311,8 @@
 
  let currentPage = "home";
  let studioMode = "mesh"; // "mesh" | "texture"
+ let pendingStudioMode = null;
+ let betaModalOpen = false;
  let selectedFile = null;
  let recolorFile = null;
  let overlayFile = null;
@@ -453,7 +461,7 @@
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
-  const locked = activeJob || modalOpen || studioModalOpen || !apiReady;
+  const locked = activeJob || modalOpen || studioModalOpen || betaModalOpen || !apiReady;
   if (port) {
    port.disabled = !selectedFile || locked;
   }
@@ -528,6 +536,26 @@
   if (studioNavToggle) studioNavToggle.setAttribute("aria-expanded", "false");
  }
 
+ function closeStudioBetaModal() {
+  pendingStudioMode = null;
+  betaModalOpen = false;
+  if (studioBetaModal) studioBetaModal.classList.add("hidden");
+  updateButton();
+ }
+
+ function openStudioBetaModal(mode) {
+  const normalized = mode === "texture" ? "texture" : "mesh";
+  const toolLabel = normalized === "texture" ? "Texture Creator" : "Mesh Creator";
+  pendingStudioMode = normalized;
+  betaModalOpen = true;
+  if (studioBetaCopy) {
+   studioBetaCopy.innerHTML = `<strong>${toolLabel}</strong> is currently <strong>experimental &amp; in beta</strong>. Warning: features, previews, or uploads may have bugs or unexpected behavior while under active development.`;
+  }
+  if (studioBetaModal) studioBetaModal.classList.remove("hidden");
+  closeStudioMenu();
+  updateButton();
+ }
+
  function applyStudioModeUi(mode) {
   studioMode = mode === "texture" ? "texture" : "mesh";
   for (const item of studioDropdownItems) {
@@ -563,8 +591,10 @@
   if (currentPage === "studio") {
    if (mode) applyStudioModeUi(mode);
    else applyStudioModeUi(studioMode);
-   syncStudioCanvasSize();
-   renderStudioCanvas();
+   requestAnimationFrame(() => {
+    syncStudioCanvasSize();
+    renderStudioCanvas();
+   });
   }
   if (currentPage === "library") renderLibrary();
   closeStudioMenu();
@@ -1157,6 +1187,7 @@
  let studioColor = "#0f172a";
  let brushSize = 1;
  let zoomPercent = 100;
+ let currentDisplayPx = 384;
  let isDrawing = false;
  let lastPaintedCell = null;
  const undoStack = [];
@@ -1255,6 +1286,18 @@
   syncStudioCanvasSize();
  }
 
+ function computeExactBaseSquarePx() {
+  const viewportRect = sViewport?.getBoundingClientRect();
+  const availW = viewportRect && viewportRect.width > 40
+   ? viewportRect.width - 36
+   : (window.innerWidth <= 620 ? window.innerWidth - 52 : 440);
+  const availH = window.innerWidth <= 620 ? 340 : 480;
+  const rawMax = Math.max(240, Math.min(460, Math.floor(Math.min(availW, availH))));
+  // Snap base square to an exact multiple of gridSize so every cell is an integer CSS pixel when zoom is 100%
+  const step = Math.max(1, Math.floor(rawMax / gridSize));
+  return Math.max(gridSize, step * gridSize);
+ }
+
  function renderGridOverlay(displayPx) {
   if (!sGridCanvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1270,31 +1313,32 @@
   const cellPx = displayPx / gridSize;
   if (cellPx < 3) return;
 
-  const majorStep = gridSize >= 128 ? 16 : gridSize >= 64 ? 8 : 4;
-  const scaledCell = cellPx * dpr;
   const totalPx = sGridCanvas.width;
+  const majorStep = gridSize === 16 ? 4 : gridSize === 32 ? 8 : gridSize === 64 ? 8 : gridSize === 128 ? 16 : 32;
 
   gctx.save();
-  gctx.lineWidth = Math.max(1, dpr);
-
-  // Minor grid lines per cell
-  gctx.strokeStyle = cellPx >= 8 ? "rgba(15, 23, 42, 0.16)" : "rgba(15, 23, 42, 0.10)";
-  gctx.beginPath();
-  for (let i = 1; i < gridSize; i++) {
-   if (i % majorStep === 0) continue;
-   const pos = Math.round(i * scaledCell) + 0.5;
-   gctx.moveTo(pos, 0);
-   gctx.lineTo(pos, totalPx);
-   gctx.moveTo(0, pos);
-   gctx.lineTo(totalPx, pos);
+  // Minor cell grid lines: drawn only when each cell is large enough to stay crisp
+  if (cellPx >= 5) {
+   gctx.strokeStyle = cellPx >= 10 ? "rgba(15, 23, 42, 0.18)" : "rgba(15, 23, 42, 0.12)";
+   gctx.lineWidth = Math.max(1, Math.round(dpr));
+   gctx.beginPath();
+   for (let i = 1; i < gridSize; i++) {
+    if (i % majorStep === 0) continue;
+    const pos = Math.round((i / gridSize) * totalPx) + 0.5;
+    gctx.moveTo(pos, 0);
+    gctx.lineTo(pos, totalPx);
+    gctx.moveTo(0, pos);
+    gctx.lineTo(totalPx, pos);
+   }
+   gctx.stroke();
   }
-  gctx.stroke();
 
-  // Major guide lines every majorStep cells
-  gctx.strokeStyle = "rgba(35, 120, 203, 0.34)";
+  // Major guide lines
+  gctx.strokeStyle = "rgba(35, 120, 203, 0.36)";
+  gctx.lineWidth = Math.max(1, Math.round(dpr));
   gctx.beginPath();
   for (let i = majorStep; i < gridSize; i += majorStep) {
-   const pos = Math.round(i * scaledCell) + 0.5;
+   const pos = Math.round((i / gridSize) * totalPx) + 0.5;
    gctx.moveTo(pos, 0);
    gctx.lineTo(pos, totalPx);
    gctx.moveTo(0, pos);
@@ -1308,21 +1352,26 @@
   if (!sCanvas) return;
   sCanvas.width = gridSize;
   sCanvas.height = gridSize;
-  const basePx = window.innerWidth <= 620 ? Math.min(340, window.innerWidth - 80) : 440;
-  const cellTargetPx = gridSize <= 16 ? 28 : gridSize <= 32 ? 14 : 440 / gridSize;
-  const unzoomedPx = Math.max(basePx, Math.min(880, Math.round(cellTargetPx * gridSize)));
-  const scaledPx = Math.round(unzoomedPx * (zoomPercent / 100));
+
+  const basePx = computeExactBaseSquarePx();
+  const scaledPx = Math.round(basePx * (zoomPercent / 100));
+  currentDisplayPx = scaledPx;
+
+  if (sCanvasStage) {
+   sCanvasStage.style.width = `${scaledPx}px`;
+   sCanvasStage.style.height = `${scaledPx}px`;
+   const cellPx = scaledPx / gridSize;
+   const checkerCells = gridSize <= 64 ? 1 : gridSize === 128 ? 2 : gridSize === 256 ? 4 : 8;
+   const tilePx = Math.max(8, Math.round(cellPx * checkerCells * 2));
+   sCanvasStage.style.backgroundSize = `${tilePx}px ${tilePx}px`;
+   sCanvasStage.style.backgroundPosition = `0 0, 0 ${tilePx / 2}px, ${tilePx / 2}px -${tilePx / 2}px, -${tilePx / 2}px 0`;
+  }
 
   sCanvas.style.width = `${scaledPx}px`;
   sCanvas.style.height = `${scaledPx}px`;
-  if (sCanvasStage) {
-   const checkerSize = Math.max(6, Math.min(24, Math.round((scaledPx / gridSize) * (gridSize > 64 ? 4 : 1))));
-   sCanvasStage.style.backgroundSize = `${checkerSize * 2}px ${checkerSize * 2}px`;
-   sCanvasStage.style.backgroundPosition = `0 0, 0 ${checkerSize}px, ${checkerSize}px -${checkerSize}px, -${checkerSize}px 0`;
-  }
   renderGridOverlay(scaledPx);
 
-  const cellScreenPx = (scaledPx / gridSize).toFixed(1);
+  const cellScreenPx = (scaledPx / gridSize).toFixed(2);
   if (sResBadge) {
    sResBadge.textContent = `${gridSize}x${gridSize} cells (${cellScreenPx}px/cell) · Transparent PNG`;
   }
@@ -1344,9 +1393,9 @@
   if (!rect.width || !rect.height) return null;
   const relX = (e.clientX - rect.left) / rect.width;
   const relY = (e.clientY - rect.top) / rect.height;
-  const x = Math.floor(relX * gridSize);
-  const y = Math.floor(relY * gridSize);
-  if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return null;
+  if (relX < 0 || relY < 0 || relX >= 1 || relY >= 1) return null;
+  const x = Math.max(0, Math.min(gridSize - 1, Math.floor(relX * gridSize)));
+  const y = Math.max(0, Math.min(gridSize - 1, Math.floor(relY * gridSize)));
   return { x, y };
  }
 
@@ -1409,7 +1458,7 @@
  }
 
  function handleStudioPointerDown(e) {
-  if (activeJob) return;
+  if (activeJob || betaModalOpen || studioModalOpen) return;
   const cell = getCellFromPointerEvent(e);
   if (!cell) return;
 
@@ -1736,9 +1785,20 @@
   item.addEventListener("click", e => {
    e.stopPropagation();
    if (activeJob) return;
-   switchPage("studio", item.dataset.studioMode);
+   openStudioBetaModal(item.dataset.studioMode);
   });
  }
+
+ closeStudioBeta?.addEventListener("click", closeStudioBetaModal);
+ studioBetaCancel?.addEventListener("click", closeStudioBetaModal);
+ studioBetaModal?.addEventListener("click", e => {
+  if (e.target === studioBetaModal) closeStudioBetaModal();
+ });
+ studioBetaContinue?.addEventListener("click", () => {
+  const chosenMode = pendingStudioMode || "mesh";
+  closeStudioBetaModal();
+  switchPage("studio", chosenMode);
+ });
 
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
@@ -1917,7 +1977,8 @@
  document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
    closeStudioMenu();
-   if (studioModalOpen) closeStudioResultModal();
+   if (betaModalOpen) closeStudioBetaModal();
+   else if (studioModalOpen) closeStudioResultModal();
    else if (modalOpen) reset(currentPage);
   }
  });
