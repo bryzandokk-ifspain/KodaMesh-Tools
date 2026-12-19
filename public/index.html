@@ -3,41 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2378cb">
+  <meta name="theme-color" content="#05070b">
   <meta name="description" content="KodaMesh PortPack">
   <title>KodaMesh — Tools</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
   <link rel="preload" href="assets/fonts/MinecraftBold-nMK1.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=studio-2">
+  <link rel="stylesheet" href="css/style.css?v=dark-1">
 </head>
 <body>
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
   <header class="topbar">
-    <a class="wordmark" href="#" aria-label="KodaMesh home">
+    <a class="wordmark logo-link" href="#" data-goto="landing" aria-label="KodaMesh">
+      <img src="assets/kodamesh-logo.webp" alt="KodaMesh">
     </a>
     <nav class="navigation" aria-label="Main navigation">
-      <button class="nav-button active" type="button" data-page="home">Home</button>
-      <button class="nav-button" type="button" data-page="recolor">Recolor</button>
-      <button class="nav-button" type="button" data-page="overlay">Overlay</button>
+      <button class="nav-button" type="button" data-page="home">Home</button>
       <div class="studio-nav-wrap" id="studio-nav-wrap">
         <button class="nav-button studio-nav-trigger" id="studio-nav-toggle" type="button" aria-expanded="false" aria-haspopup="menu">
-          <span>Studio</span>
+          <span>Tools</span>
           <span class="studio-caret" aria-hidden="true">▾</span>
         </button>
         <div class="studio-dropdown hidden" id="studio-dropdown" role="menu">
-          <button class="studio-dropdown-item" type="button" data-studio-mode="texture" role="menuitem">Texture Creator</button>
-          <button class="studio-dropdown-item" type="button" data-studio-mode="mesh" role="menuitem">Mesh Creator</button>
+          <button class="studio-dropdown-item" type="button" data-tool-page="recolor" role="menuitem">Recolor</button>
+          <button class="studio-dropdown-item" type="button" data-tool-page="overlay" role="menuitem">Overlay</button>
+          <button class="studio-dropdown-item" type="button" data-studio-mode="texture" role="menuitem">Studio · Texture Creator</button>
+          <button class="studio-dropdown-item" type="button" data-studio-mode="mesh" role="menuitem">Studio · Mesh Creator</button>
         </div>
       </div>
-      <button class="nav-button" type="button" data-page="library">Library</button>
     </nav>
-    <div class="topbar-right"></div>
+    <button class="nav-search" id="nav-search" type="button" aria-label="Search library">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>Search packs</span><kbd>Ctrl K</kbd>
+    </button>
+    <button class="nav-upload" type="button" disabled title="Locked">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      Upload
+    </button>
   </header>
 
-  <main class="layout" id="home-layout">
+  <main class="landing-layout" id="landing-layout" aria-label="Home">
+    <div class="hero-light" aria-hidden="true"></div>
+    <canvas id="hero-canvas" aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <h1>BridgeDuels texture packs.<br><span>Try one on.</span></h1>
+      <div class="hero-actions">
+        <label class="hero-search">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="hero-search" type="search" placeholder="Search packs or creators" autocomplete="off">
+        </label>
+        <button class="hero-browse" id="hero-browse" type="button">Browse packs <span>→</span></button>
+      </div>
+    </div>
+    <span class="hero-tag tag-a">Recolor</span>
+    <span class="hero-tag tag-b">Overlay</span>
+    <span class="hero-tag tag-c">Studio</span>
+    <span class="hero-tag tag-d">1.8.9 → BridgeDuels</span>
+    <button class="hero-locked" type="button" disabled>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      Upload your pack
+    </button>
+    <span class="hero-hint">Drag to turn · <b id="hero-angle">000°</b></span>
+  </main>
+
+  <main class="layout hidden" id="home-layout">
     <aside class="brand-panel">
       <div class="logo-wrap">
         <img src="assets/kodamesh-logo.webp" alt="KodaMesh crystal logo">
@@ -389,7 +420,7 @@
           id="library-search"
           type="search"
           class="library-search"
-          placeholder="Search packs..."
+          placeholder="Search packs or creators"
           autocomplete="off"
         />
       </div>
@@ -485,7 +516,14 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
   <script src="js/config.js"></script>
-  <script src="js/app.js?v=studio-2"></script>
+  <script src="js/app.js?v=dark-1"></script>
+  <script type="module" src="js/hero.js"></script>
 </body>
 </html>
