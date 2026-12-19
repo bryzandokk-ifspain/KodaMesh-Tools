@@ -27,6 +27,17 @@ const OVERLAY_WOOL_MAP = {
   'wool_colored_red.png':    'ClayRed'
 };
 
+const OVERLAY_CLAY_MAP = {
+  'hardened_clay_stained_green.png':  'ClayGreen',
+  'hardened_clay_stained_blue.png':   'ClayBlue',
+  'hardened_clay_stained_orange.png': 'ClayOrange',
+  'hardened_clay_stained_gray.png':   'ClayGrey',
+  'hardened_clay_stained_cyan.png':   'ClayCyan',
+  'hardened_clay_stained_yellow.png': 'ClayYellow',
+  'hardened_clay_stained_purple.png': 'ClayPurple',
+  'hardened_clay_stained_red.png':    'ClayRed'
+};
+
 async function runSkyOverlayOnly(zipBuffer, { onLog, onPreviews, selectSky, uploadPngBuffer }) {
   if (!Buffer.isBuffer(zipBuffer) || zipBuffer.length < 22) {
     throw new Error('Invalid or empty ZIP buffer.');
@@ -124,7 +135,7 @@ async function runSkyOverlayOnly(zipBuffer, { onLog, onPreviews, selectSky, uplo
   }, null, 2);
 }
 
-async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer }) {
+async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer, woolToClay = false }) {
   if (!Buffer.isBuffer(zipBuffer) || zipBuffer.length < 22) {
     throw new Error('Invalid or empty ZIP buffer.');
   }
@@ -132,19 +143,27 @@ async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer }) {
     throw new Error('Missing uploadPngBuffer handler for Blocks Overlay.');
   }
 
+  const useClay = Boolean(woolToClay);
+  const activeMap = useClay ? OVERLAY_CLAY_MAP : OVERLAY_WOOL_MAP;
+  const targetNames = Object.keys(activeMap);
+
+  if (typeof onLog === 'function' && useClay) {
+    onLog('> Blocks option active: Cambiar wool a clay (using hardened_clay_stained_*)');
+  }
+
   const dir = await unzipper.Open.buffer(zipBuffer);
-  const woolFiles = {};
+  const blockFiles = {};
 
   for (const file of dir.files) {
     if (!file || file.type === 'Directory') continue;
     const norm = String(file.path).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-    for (const fileName of Object.keys(OVERLAY_WOOL_MAP)) {
+    for (const fileName of targetNames) {
       if (
         norm.endsWith(`/assets/minecraft/textures/blocks/${fileName}`) ||
         norm === `assets/minecraft/textures/blocks/${fileName}`
       ) {
-        if (!woolFiles[fileName]) {
-          woolFiles[fileName] = file;
+        if (!blockFiles[fileName]) {
+          blockFiles[fileName] = file;
         }
       }
     }
@@ -161,8 +180,8 @@ async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer }) {
     ClayRed: '0'
   };
 
-  await Promise.all(Object.entries(OVERLAY_WOOL_MAP).map(async ([fileName, fieldName]) => {
-    const entry = woolFiles[fileName];
+  await Promise.all(Object.entries(activeMap).map(async ([fileName, fieldName]) => {
+    const entry = blockFiles[fileName];
     if (!entry) {
       if (typeof onLog === 'function') {
         onLog(`! Missing ${fileName}, keeping "0"`);
