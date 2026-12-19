@@ -291,7 +291,7 @@
  const oProgressTrack = $("overlay-progress-track");
  const oProgressFill = $("overlay-progress-fill");
 
- // Blocks overlay settings gear + popover (placed inline right next to "Blocks" text, opening upward)
+ // Global settings gear (fixed corner, visible in every interface) + "Change wool to clay" switch
  const OVERLAY_WOOL_TO_CLAY_STORAGE_KEY = "kodamesh_overlay_wool_to_clay";
  let overlayWoolToClay = (() => {
   try {
@@ -301,93 +301,10 @@
   }
  })();
 
- const { oBlocksSettingsBtn, oBlocksPopover, oWoolToClayToggle } = (() => {
-  let btn = $("overlay-blocks-settings-btn");
-  let popover = $("overlay-blocks-popover");
-  let toggle = $("overlay-wool-to-clay-toggle");
-
-  if (!btn && oModeToggle) {
-   const labelParent = oModeLabel?.parentElement || oModeToggle;
-   if (getComputedStyle(labelParent).position === "static") {
-    labelParent.style.position = "relative";
-   }
-
-   btn = document.createElement("button");
-   btn.type = "button";
-   btn.id = "overlay-blocks-settings-btn";
-   btn.className = "overlay-blocks-settings-btn hidden";
-   btn.title = "Blocks settings";
-   btn.setAttribute("aria-label", "Blocks overlay settings");
-   btn.setAttribute("aria-expanded", "false");
-   btn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
-   btn.style.display = "none";
-   btn.style.alignItems = "center";
-   btn.style.justifyContent = "center";
-   btn.style.marginLeft = "10px";
-   btn.style.padding = "5px";
-   btn.style.borderRadius = "8px";
-   btn.style.border = "1px solid rgba(148, 163, 184, 0.35)";
-   btn.style.background = "rgba(15, 23, 42, 0.85)";
-   btn.style.color = "#e2e8f0";
-   btn.style.cursor = "pointer";
-   btn.style.lineHeight = "0";
-   btn.style.verticalAlign = "middle";
-
-   if (oModeLabel) {
-    oModeLabel.style.display = "inline-flex";
-    oModeLabel.style.alignItems = "center";
-    oModeLabel.insertAdjacentElement("afterend", btn);
-   } else {
-    oModeToggle.prepend(btn);
-   }
-
-   popover = document.createElement("div");
-   popover.id = "overlay-blocks-popover";
-   popover.className = "overlay-blocks-popover hidden";
-   popover.style.position = "absolute";
-   popover.style.bottom = "calc(100% + 8px)";
-   popover.style.left = "0";
-   popover.style.minWidth = "220px";
-   popover.style.padding = "10px 12px";
-   popover.style.borderRadius = "12px";
-   popover.style.border = "1px solid rgba(148, 163, 184, 0.35)";
-   popover.style.background = "#0f172a";
-   popover.style.color = "#f8fafc";
-   popover.style.boxShadow = "0 14px 32px rgba(0, 0, 0, 0.45)";
-   popover.style.zIndex = "60";
-
-   const label = document.createElement("label");
-   label.style.display = "flex";
-   label.style.alignItems = "center";
-   label.style.justifyContent = "space-between";
-   label.style.gap = "12px";
-   label.style.cursor = "pointer";
-   label.style.fontSize = "13px";
-   label.style.fontWeight = "500";
-   label.style.whiteSpace = "nowrap";
-
-   const text = document.createElement("span");
-   text.textContent = "Change wool to clay";
-
-   toggle = document.createElement("input");
-   toggle.type = "checkbox";
-   toggle.id = "overlay-wool-to-clay-toggle";
-   toggle.checked = overlayWoolToClay;
-   toggle.style.width = "16px";
-   toggle.style.height = "16px";
-   toggle.style.cursor = "pointer";
-
-   label.append(text, toggle);
-   popover.appendChild(label);
-   labelParent.appendChild(popover);
-  }
-
-  return {
-   oBlocksSettingsBtn: btn,
-   oBlocksPopover: popover,
-   oWoolToClayToggle: toggle
-  };
- })();
+ const oBlocksSettingsBtn = $("global-settings-btn");
+ const oBlocksPopover = $("global-settings-popover");
+ const oWoolToClayToggle = $("overlay-wool-to-clay-toggle");
+ if (oWoolToClayToggle) oWoolToClayToggle.checked = overlayWoolToClay;
 
  // Studio elements
  const sEyebrow = $("studio-eyebrow");
@@ -674,18 +591,14 @@
 
  function closeOverlayBlocksPopover() {
   if (oBlocksPopover) oBlocksPopover.classList.add("hidden");
-  if (oBlocksSettingsBtn) oBlocksSettingsBtn.setAttribute("aria-expanded", "false");
+  if (oBlocksSettingsBtn) {
+   oBlocksSettingsBtn.setAttribute("aria-expanded", "false");
+   oBlocksSettingsBtn.classList.remove("open");
+  }
  }
 
  function syncOverlayBlocksSettingsUi() {
-  const isBlocks = overlayMode === "blocks";
-  if (oBlocksSettingsBtn) {
-   oBlocksSettingsBtn.classList.toggle("hidden", !isBlocks);
-   oBlocksSettingsBtn.style.display = isBlocks ? "inline-flex" : "none";
-  }
-  if (!isBlocks) {
-   closeOverlayBlocksPopover();
-  }
+  // The gear lives in a fixed corner and is shown in every interface; nothing to toggle.
  }
 
  function closeStudioBetaModal() {
@@ -2019,15 +1932,20 @@
 
  oBlocksSettingsBtn?.addEventListener("click", e => {
   e.stopPropagation();
-  if (overlayMode !== "blocks" || !oBlocksPopover) return;
+  if (!oBlocksPopover) return;
   const opening = oBlocksPopover.classList.contains("hidden");
   oBlocksPopover.classList.toggle("hidden", !opening);
   oBlocksSettingsBtn.setAttribute("aria-expanded", String(opening));
+  oBlocksSettingsBtn.classList.toggle("open", opening);
   if (oModeMenu) {
    oModeMenu.classList.add("hidden");
    oModeToggle?.setAttribute("aria-expanded", "false");
    oModeChevron?.classList.remove("open");
   }
+ });
+
+ document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeOverlayBlocksPopover();
  });
 
  oBlocksPopover?.addEventListener("click", e => e.stopPropagation());
