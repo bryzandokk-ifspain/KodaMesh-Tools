@@ -12,6 +12,19 @@ const FOLLOW     = 0.08;    // suavidad (menor = más lento)
 const BODY_FILL  = 0.5;     // 0 = más sombreado · 1 = textura plana sin luz
 const PITCH_SIGN = MODEL_FLIP ? -1 : 1; // arriba/abajo según hacia dónde mire el modelo
 
+/* ====== CLICK: levantar el brazo con la espada ====== */
+const ARM_NAME       = 'rightarm'; // pieza del brazo (Right Arm)
+const SWORD_NAME     = 'sword1';   // la espada (Sword1) se une al brazo automáticamente
+const ARM_MIN_RAISE  = 55;         // grados que sube con 1 click
+const ARM_MAX_RAISE  = 140;        // grados máximos con muchos clicks seguidos
+const ARM_MAX_COMBO  = 12;         // clicks seguidos para llegar al máximo
+const COMBO_WINDOW   = 0.8;        // segundos sin click antes de que el combo empiece a bajar
+const ARM_SIGN       = MODEL_FLIP ? 1 : -1; // si el brazo sube hacia atrás, cambia el signo
+
+// Piezas que se muestran (el resto del archivo —cabezas extra, formas del rig— se descarta)
+const KEEP_PARTS = new Set(['head', 'torso', 'rightarm', 'leftarm', 'rightleg', 'leftleg', SWORD_NAME]);
+const keyOf = (o) => o.name.toLowerCase().replace(/[\s_.]+/g, '');
+
 const canvas = document.getElementById('hero-canvas');
 if (canvas) init();
 
@@ -51,17 +64,18 @@ function createFloorGlowTexture() {
 // Caja real del modelo a partir de los vértices.
 // (Box3.setFromObject cuenta los shape keys de piernas/brazos y agranda la caja: el personaje "flotaba")
 const _v = new THREE.Vector3();
-function expandByRealVertices(box, root) {
+function expandByRealVertices(box, root, deep = true) {
   root.updateMatrixWorld(true);
-  root.traverse((o) => {
-    if (!o.isMesh || !o.geometry) return;
+  const add = (o) => {
+    if (!o.isMesh || !o.geometry || o.userData.noBounds) return;
     const pos = o.geometry.attributes.position;
     if (!pos) return;
     for (let i = 0; i < pos.count; i++) {
       _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       box.expandByPoint(_v);
     }
-  });
+  };
+  if (deep) root.traverse(add); else add(root);   // deep=false: solo esa pieza, sin sus hijos
   return box;
 }
 
@@ -153,15 +167,32 @@ function init() {
   scene.add(pivot);
 
   let head = null, headBase = null, neckPivot = null;
+  let shoulder = null, shoulderBase = null;
   const mouse = { x: 0, y: 0 };
   let spin = 0, targetSpin = 0, dragging = false;
   let lightAngle = 0, lightY = 5.2;
   const angleEl = document.getElementById('hero-angle');
+  const hintEl = angleEl && angleEl.parentElement;
+  if (hintEl && !/Click/i.test(hintEl.textContent)) hintEl.insertBefore(document.createTextNode('Click to swing · '), hintEl.firstChild);
 
   new GLTFLoader().load(MODEL_URL, (gltf) => {
     const model = gltf.scene;
     if (MODEL_FLIP) model.rotation.y = Math.PI;
     model.updateMatrixWorld(true);
+
+    // Quitar todo lo que no sea el personaje (Man Head, Woman Head, Head.001, formas del rig...)
+    for (const child of [...model.children]) {
+      if (!KEEP_PARTS.has(keyOf(child))) model.remove(child);
+    }
+    // La espada va unida al brazo (si no lo estuviera ya) y no cuenta para el tamaño del personaje
+    let armNode = null, sword = null;
+    model.traverse((o) => {
+      const k = keyOf(o);
+      if (!armNode && k === ARM_NAME) armNode = o;
+      if (!sword && k === SWORD_NAME) sword = o;
+    });
+    if (armNode && sword && sword.parent !== armNode) armNode.attach(sword);
+    if (sword) sword.traverse((o) => (o.userData.noBounds = true));
 
     // Materiales sólidos y limpios: sin brillos, sin auto-sombras, textura fiel
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -171,7 +202,8 @@ function init() {
         o.castShadow = true;        // proyecta sombra al suelo...
         o.receiveShadow = false;    // ...pero NO sobre sí mismo (eso causaba las manchas)
 
-        const isHead = o.name.toLowerCase().startsWith(HEAD_NAME);
+        const isHead = keyOf(o) === HEAD_NAME || (o.parent && keyOf(o.parent) === HEAD_NAME);
+        const isSword = sword && (o === sword || o.parent === sword);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach((m) => {
           if (!m) return;
@@ -180,7 +212,7 @@ function init() {
           m.depthWrite = true;
           m.depthTest = true;
           m.alphaTest = 0.5;                                  // recorte limpio, sin semitransparencias
-          m.side = isHead ? THREE.DoubleSide : THREE.FrontSide; // doble cara solo en pelo/lentes
+          m.side = (isHead || isSword) ? THREE.DoubleSide : THREE.FrontSide; // doble cara en pelo/lentes/espada
           if ('metalness' in m) m.metalness = 0;
           if ('roughness' in m) m.roughness = 1;               // sin brillos
           if ('specularIntensity' in m) m.specularIntensity = 0; // quita el KHR_materials_specular
@@ -214,7 +246,7 @@ function init() {
     let torso = null;
     model.traverse((o) => {
       const n = o.name.toLowerCase();
-      if (!head && n.startsWith(HEAD_NAME)) head = o;
+      if (!head && keyOf(o) === HEAD_NAME) head = o;
       if (!torso && n.startsWith(NECK_PART)) torso = o;
     });
 
@@ -239,6 +271,21 @@ function init() {
     }
     if (head) headBase = head.quaternion.clone();
 
+    // Pivote en el hombro: el brazo (con la espada) gira desde arriba, no desde los pies
+    if (armNode) {
+      model.updateMatrixWorld(true);
+      const ab = expandByRealVertices(new THREE.Box3(), armNode, false); // solo el brazo, sin la espada
+      const shoulderWorld = new THREE.Vector3((ab.min.x + ab.max.x) / 2, ab.max.y - 0.02, (ab.min.z + ab.max.z) / 2);
+      shoulder = new THREE.Group();
+      model.add(shoulder);
+      shoulder.position.copy(model.worldToLocal(shoulderWorld));
+      shoulder.updateMatrixWorld(true);
+      shoulder.attach(armNode);
+      shoulderBase = shoulder.quaternion.clone();
+    } else {
+      console.warn('[KodaMesh] No encontré "Right Arm" en el .glb');
+    }
+
     // Encuadre ligeramente más nivelado para que se note mejor el apoyo en el suelo
     camera.position.set(0, 2.0, 9.2);
     camera.lookAt(0, 1.55, 0); // más alto = personaje más abajo en pantalla
@@ -251,7 +298,29 @@ function init() {
     mouse.y = THREE.MathUtils.clamp(((e.clientY - (r.top + r.height * 0.45)) / (innerHeight / 2)), -1, 1);
     if (dragging) targetSpin += e.movementX * 0.01;
   });
-  canvas.addEventListener('pointerdown', () => (dragging = true));
+  // Click izquierdo: sube el brazo. Más clicks seguidos = más rápido y más alto
+  let armAngle = 0, armTarget = 0, armHold = 0, combo = 0, comboIdle = 0;
+  const lerp = THREE.MathUtils.lerp;
+  function swingClick() {
+    combo = Math.min(combo + 1, ARM_MAX_COMBO);
+    comboIdle = 0;
+    const k = (combo - 1) / (ARM_MAX_COMBO - 1);                 // 0 con el primer click, 1 con el combo máximo
+    armTarget = THREE.MathUtils.degToRad(lerp(ARM_MIN_RAISE, ARM_MAX_RAISE, k));
+    armHold = lerp(0.2, 0.45, k);                                  // se queda arriba más tiempo si sigues clicando
+  }
+  function updateArm(dt) {
+    comboIdle += dt;
+    if (comboIdle > COMBO_WINDOW) combo = Math.max(0, combo - dt * 6);
+    if (armHold > 0) armHold -= dt; else armTarget = 0;           // sin clicks: baja el brazo
+    const k = combo / ARM_MAX_COMBO;
+    const rate = armTarget > armAngle ? lerp(9, 34, k) : lerp(5, 8, k); // subida: más rápida con el combo
+    armAngle += (armTarget - armAngle) * (1 - Math.exp(-rate * dt));
+    if (Math.abs(armAngle) < 1e-4 && armTarget === 0) armAngle = 0;
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    if (e.button === 0) swingClick();                              // 0 = click izquierdo (o toque)
+  });
   addEventListener('pointerup', () => (dragging = false));
   addEventListener('pointercancel', () => (dragging = false));
 
@@ -266,12 +335,16 @@ function init() {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  const qYaw = new THREE.Quaternion(), qPitch = new THREE.Quaternion();
+  const qYaw = new THREE.Quaternion(), qPitch = new THREE.Quaternion(), qArm = new THREE.Quaternion();
   const AX_Y = new THREE.Vector3(0, 1, 0), AX_X = new THREE.Vector3(1, 0, 0);
   let yaw = 0, pitch = 0;
+  let lastT = performance.now();
 
   renderer.setAnimationLoop(() => {
     if (!canvas.clientWidth) return;
+    const now = performance.now();
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
     spin += (targetSpin - spin) * 0.1;
     pivot.rotation.y = spin;
     if (angleEl) {
@@ -303,6 +376,11 @@ function init() {
       qYaw.setFromAxisAngle(AX_Y, yaw);
       qPitch.setFromAxisAngle(AX_X, pitch * PITCH_SIGN);
       head.quaternion.copy(qYaw).multiply(qPitch).multiply(headBase);
+    }
+    if (shoulder && shoulderBase) {
+      updateArm(dt);
+      qArm.setFromAxisAngle(AX_X, armAngle * ARM_SIGN);
+      shoulder.quaternion.copy(qArm).multiply(shoulderBase);
     }
     renderer.render(scene, camera);
   });
