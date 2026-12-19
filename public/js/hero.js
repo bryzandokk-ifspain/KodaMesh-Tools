@@ -19,9 +19,9 @@ function createShadowTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 120);
-  g.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-  g.addColorStop(0.5, 'rgba(0, 0, 0, 0.28)');
+  const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 120);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+  g.addColorStop(0.45, 'rgba(0, 0, 0, 0.42)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
@@ -36,9 +36,9 @@ function createFloorGlowTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(256, 256, 16, 256, 256, 250);
-  g.addColorStop(0, 'rgba(255, 240, 200, 0.22)');
-  g.addColorStop(0.35, 'rgba(210, 195, 160, 0.09)');
-  g.addColorStop(0.7, 'rgba(77, 141, 255, 0.05)');
+  g.addColorStop(0, 'rgba(255, 240, 200, 0.14)');
+  g.addColorStop(0.4, 'rgba(210, 195, 160, 0.06)');
+  g.addColorStop(0.75, 'rgba(77, 141, 255, 0.03)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 512);
@@ -54,41 +54,41 @@ function init() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.92;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
-  // Ambiente suave para que el lado en sombra no quede completamente negro
-  scene.add(new THREE.HemisphereLight(0xaac4ff, 0x0c1018, 0.55));
+  // Ambiente suave y equilibrado
+  scene.add(new THREE.HemisphereLight(0xb8ccff, 0x161b24, 0.82));
 
-  // Luz principal real (foco cálido que orbita alrededor del personaje siguiendo el ratón)
-  const keySpot = new THREE.SpotLight(0xfff1d6, 130, 30, Math.PI * 0.22, 0.72, 1.4);
+  // Luz principal más suave y difusa (orbita alrededor del personaje siguiendo el ratón)
+  const keySpot = new THREE.SpotLight(0xfff1d6, 52, 30, Math.PI * 0.28, 0.92, 1.35);
   keySpot.position.set(0, 5.2, 3.2);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(2048, 2048);
-  keySpot.shadow.bias = -0.0005;
+  keySpot.shadow.bias = -0.0004;
   keySpot.shadow.normalBias = 0.02;
-  keySpot.shadow.radius = 4;
+  keySpot.shadow.radius = 5;
   keySpot.target.position.set(0, 0.9, 0);
   scene.add(keySpot, keySpot.target);
 
   // Luz de contorno sutil (rim) para separar al personaje del fondo oscuro
-  const rim = new THREE.PointLight(0x6ea3ff, 22, 14);
+  const rim = new THREE.PointLight(0x6ea3ff, 14, 14);
   rim.position.set(-2.5, 2.4, -2.8);
   scene.add(rim);
 
-  // Suelo invisible que recibe la sombra real del personaje proyectada por la luz que orbita
+  // Suelo invisible que recibe la sombra real del personaje
   const shadowFloor = new THREE.Mesh(
     new THREE.CircleGeometry(3.2, 64),
-    new THREE.ShadowMaterial({ opacity: 0.65 })
+    new THREE.ShadowMaterial({ opacity: 0.55 })
   );
   shadowFloor.rotation.x = -Math.PI / 2;
   shadowFloor.position.y = 0;
   shadowFloor.receiveShadow = true;
   scene.add(shadowFloor);
 
-  // Halo de luz cálida en el suelo (sigue al foco para imitar el efecto de escenario)
+  // Halo de luz cálida en el suelo (más sutil)
   const floorGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(4.2, 4.2),
     new THREE.MeshBasicMaterial({
@@ -99,7 +99,7 @@ function init() {
     })
   );
   floorGlow.rotation.x = -Math.PI / 2;
-  floorGlow.position.y = 0.003;
+  floorGlow.position.y = 0.002;
   scene.add(floorGlow);
 
   // Plataforma con anillos
@@ -115,21 +115,21 @@ function init() {
     )
   );
   ringGroup.rotation.x = -Math.PI / 2;
-  ringGroup.position.y = 0.005;
+  ringGroup.position.y = 0.004;
   scene.add(ringGroup);
 
-  // Sombra de contacto muy suave pegada exactamente bajo los pies
+  // Sombra de contacto firme justo debajo de las suelas
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.35, 1.35),
+    new THREE.PlaneGeometry(1.25, 1.25),
     new THREE.MeshBasicMaterial({
       map: createShadowTexture(),
       transparent: true,
       depthWrite: false,
-      opacity: 0.78
+      opacity: 0.85
     })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.002;
+  contactShadow.position.y = 0.001;
   scene.add(contactShadow);
 
   const pivot = new THREE.Group(); // gira todo el cuerpo al arrastrar
@@ -146,12 +146,25 @@ function init() {
     if (MODEL_FLIP) model.rotation.y = Math.PI;
     model.updateMatrixWorld(true);
 
-    // Calcular caja usando únicamente mallas visibles para que los pies toquen exactamente y = 0
+    // Solidificar todos los materiales (evita transparencias y zonas invisibles en cabeza/pelo/accesorios)
     const box = new THREE.Box3();
     model.traverse((o) => {
       if (o.isMesh && o.geometry) {
         o.castShadow = true;
         o.receiveShadow = true;
+
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          if (!m) return;
+          m.transparent = false;
+          m.opacity = 1;
+          m.depthWrite = true;
+          m.depthTest = true;
+          m.alphaTest = 0;
+          m.side = THREE.DoubleSide;
+          m.needsUpdate = true;
+        });
+
         box.expandByObject(o);
       }
     });
@@ -168,8 +181,8 @@ function init() {
     const c = scaledBox.getCenter(new THREE.Vector3());
     model.position.x -= c.x;
     model.position.z -= c.z;
-    // Asienta los pies directamente en el suelo (y = 0)
-    model.position.y -= scaledBox.min.y;
+    // Baja ligeramente el modelo (-0.018) para que asiente firme sobre el círculo sin verse flotando
+    model.position.y -= (scaledBox.min.y + 0.018);
     pivot.add(model);
 
     // Buscar la cabeza (y el torso) por nombre
@@ -201,9 +214,9 @@ function init() {
     }
     if (head) headBase = head.quaternion.clone();
 
-    // Encuadre centrado con los pies bien apoyados en el círculo
-    camera.position.set(0, 2.55, 9.4);
-    camera.lookAt(0, 1.15, 0);
+    // Encuadre ligeramente más nivelado para que se note mejor el apoyo en el suelo
+    camera.position.set(0, 2.25, 9.2);
+    camera.lookAt(0, 1.05, 0);
     canvas.dataset.ready = '1';
   }, undefined, (err) => console.warn('[KodaMesh] No se pudo cargar el modelo:', err));
 
