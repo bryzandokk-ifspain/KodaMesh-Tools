@@ -19,12 +19,29 @@ function createShadowTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
-  g.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
-  g.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 120);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  g.addColorStop(0.5, 'rgba(0, 0, 0, 0.28)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createFloorGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(256, 256, 16, 256, 256, 250);
+  g.addColorStop(0, 'rgba(255, 240, 200, 0.22)');
+  g.addColorStop(0.35, 'rgba(210, 195, 160, 0.09)');
+  g.addColorStop(0.7, 'rgba(77, 141, 255, 0.05)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -36,22 +53,56 @@ function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
-  // Luces: foco cálido arriba + borde azul + ambiente frío
-  scene.add(new THREE.HemisphereLight(0x9db8ff, 0x0a0d12, 0.9));
-  const spot = new THREE.SpotLight(0xfff0d0, 90, 30, 0.5, 0.7);
-  spot.position.set(0, 7, 2.5);
-  spot.castShadow = true;
-  spot.shadow.mapSize.set(1024, 1024);
-  scene.add(spot, spot.target);
-  const rim = new THREE.PointLight(0x4d8dff, 25, 14);
-  rim.position.set(-2.5, 2, -2.5);
+  // Ambiente suave para que el lado en sombra no quede completamente negro
+  scene.add(new THREE.HemisphereLight(0xaac4ff, 0x0c1018, 0.55));
+
+  // Luz principal real (foco cálido que orbita alrededor del personaje siguiendo el ratón)
+  const keySpot = new THREE.SpotLight(0xfff1d6, 130, 30, Math.PI * 0.22, 0.72, 1.4);
+  keySpot.position.set(0, 5.2, 3.2);
+  keySpot.castShadow = true;
+  keySpot.shadow.mapSize.set(2048, 2048);
+  keySpot.shadow.bias = -0.0005;
+  keySpot.shadow.normalBias = 0.02;
+  keySpot.shadow.radius = 4;
+  keySpot.target.position.set(0, 0.9, 0);
+  scene.add(keySpot, keySpot.target);
+
+  // Luz de contorno sutil (rim) para separar al personaje del fondo oscuro
+  const rim = new THREE.PointLight(0x6ea3ff, 22, 14);
+  rim.position.set(-2.5, 2.4, -2.8);
   scene.add(rim);
 
-  // Plataforma con anillo + sombra suave bajo los pies
+  // Suelo invisible que recibe la sombra real del personaje proyectada por la luz que orbita
+  const shadowFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(3.2, 64),
+    new THREE.ShadowMaterial({ opacity: 0.65 })
+  );
+  shadowFloor.rotation.x = -Math.PI / 2;
+  shadowFloor.position.y = 0;
+  shadowFloor.receiveShadow = true;
+  scene.add(shadowFloor);
+
+  // Halo de luz cálida en el suelo (sigue al foco para imitar el efecto de escenario)
+  const floorGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 4.2),
+    new THREE.MeshBasicMaterial({
+      map: createFloorGlowTexture(),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  floorGlow.rotation.x = -Math.PI / 2;
+  floorGlow.position.y = 0.003;
+  scene.add(floorGlow);
+
+  // Plataforma con anillos
   const ringGroup = new THREE.Group();
   ringGroup.add(
     new THREE.Mesh(
@@ -63,20 +114,23 @@ function init() {
       new THREE.MeshBasicMaterial({ color: 0x4d8dff, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
     )
   );
-  const shadowBlob = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.3, 2.3),
+  ringGroup.rotation.x = -Math.PI / 2;
+  ringGroup.position.y = 0.005;
+  scene.add(ringGroup);
+
+  // Sombra de contacto muy suave pegada exactamente bajo los pies
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 1.35),
     new THREE.MeshBasicMaterial({
       map: createShadowTexture(),
       transparent: true,
       depthWrite: false,
-      opacity: 0.92
+      opacity: 0.78
     })
   );
-  shadowBlob.position.z = -0.01;
-  ringGroup.add(shadowBlob);
-
-  ringGroup.rotation.x = -Math.PI / 2;
-  scene.add(ringGroup);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.002;
+  scene.add(contactShadow);
 
   const pivot = new THREE.Group(); // gira todo el cuerpo al arrastrar
   scene.add(pivot);
@@ -84,29 +138,38 @@ function init() {
   let head = null, headBase = null, neckPivot = null;
   const mouse = { x: 0, y: 0 };
   let spin = 0, targetSpin = 0, dragging = false;
+  let lightAngle = 0, lightY = 5.2;
   const angleEl = document.getElementById('hero-angle');
 
   new GLTFLoader().load(MODEL_URL, (gltf) => {
     const model = gltf.scene;
     if (MODEL_FLIP) model.rotation.y = Math.PI;
+    model.updateMatrixWorld(true);
 
-    // Centrar y escalar automáticamente
-    const box = new THREE.Box3().setFromObject(model);
-    const size = box.getSize(new THREE.Vector3());
-    const scale = 2.05 / size.y;
-    model.scale.multiplyScalar(scale);
-    box.setFromObject(model);
-    const c = box.getCenter(new THREE.Vector3());
-    model.position.x -= c.x;
-    model.position.z -= c.z;
-    model.position.y -= box.min.y;
-
+    // Calcular caja usando únicamente mallas visibles para que los pies toquen exactamente y = 0
+    const box = new THREE.Box3();
     model.traverse((o) => {
-      if (o.isMesh) {
+      if (o.isMesh && o.geometry) {
         o.castShadow = true;
         o.receiveShadow = true;
+        box.expandByObject(o);
       }
     });
+
+    const size = box.getSize(new THREE.Vector3());
+    const scale = 2.05 / (size.y || 1);
+    model.scale.multiplyScalar(scale);
+    model.updateMatrixWorld(true);
+
+    const scaledBox = new THREE.Box3();
+    model.traverse((o) => {
+      if (o.isMesh && o.geometry) scaledBox.expandByObject(o);
+    });
+    const c = scaledBox.getCenter(new THREE.Vector3());
+    model.position.x -= c.x;
+    model.position.z -= c.z;
+    // Asienta los pies directamente en el suelo (y = 0)
+    model.position.y -= scaledBox.min.y;
     pivot.add(model);
 
     // Buscar la cabeza (y el torso) por nombre
@@ -138,18 +201,16 @@ function init() {
     }
     if (head) headBase = head.quaternion.clone();
 
-    // Baja el encuadre para colocar el personaje más abajo y centrado en el anillo
-    camera.position.set(0, 2.85, 9.6);
-    camera.lookAt(0, 1.55, 0);
-    ringGroup.position.y = 0.02;
-    spot.target.position.set(0, 1.0, 0);
+    // Encuadre centrado con los pies bien apoyados en el círculo
+    camera.position.set(0, 2.55, 9.4);
+    camera.lookAt(0, 1.15, 0);
     canvas.dataset.ready = '1';
   }, undefined, (err) => console.warn('[KodaMesh] No se pudo cargar el modelo:', err));
 
   addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
-    mouse.x = ((e.clientX - (r.left + r.width / 2)) / (innerWidth / 2));
-    mouse.y = ((e.clientY - (r.top + r.height * 0.45)) / (innerHeight / 2));
+    mouse.x = THREE.MathUtils.clamp(((e.clientX - (r.left + r.width / 2)) / (innerWidth / 2)), -1, 1);
+    mouse.y = THREE.MathUtils.clamp(((e.clientY - (r.top + r.height * 0.45)) / (innerHeight / 2)), -1, 1);
     if (dragging) targetSpin += e.movementX * 0.01;
   });
   canvas.addEventListener('pointerdown', () => (dragging = true));
@@ -178,6 +239,23 @@ function init() {
     if (angleEl) {
       angleEl.textContent = String(Math.round(((THREE.MathUtils.radToDeg(spin) % 360) + 360) % 360)).padStart(3, '0') + '°';
     }
+
+    // Luz que orbita alrededor del personaje siguiendo el ratón
+    const targetLightAngle = mouse.x * 1.15;
+    const targetLightY = 5.2 - mouse.y * 0.85;
+    lightAngle += (targetLightAngle - lightAngle) * FOLLOW;
+    lightY += (targetLightY - lightY) * FOLLOW;
+    const orbitRadius = 3.6;
+    keySpot.position.set(
+      Math.sin(lightAngle) * orbitRadius,
+      Math.max(3.6, lightY),
+      Math.cos(lightAngle) * orbitRadius
+    );
+    keySpot.target.position.set(0, 0.9, 0);
+
+    // El halo del suelo acompaña suavemente la dirección del foco
+    floorGlow.position.x = Math.sin(lightAngle) * 0.35;
+    floorGlow.position.z = Math.cos(lightAngle) * 0.25;
 
     if (head && headBase) {
       const ty = THREE.MathUtils.clamp(mouse.x * 1.2, -MAX_YAW, MAX_YAW);
