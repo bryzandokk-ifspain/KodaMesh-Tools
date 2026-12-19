@@ -1445,10 +1445,11 @@ html, body{
 .hero-actions{margin-top:14px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto}
 .hero-search{
   display:flex;align-items:center;gap:8px;width:min(320px,82vw);padding:0 14px;
-  border:1px solid var(--line);border-radius:13px;background:rgba(13,18,25,.84);color:var(--muted);backdrop-filter:blur(6px)
+  border:1px solid rgba(255,255,255,.12);border-radius:13px;background:rgba(13,18,25,.28);color:var(--muted);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)
 }
 .hero-search input{flex:1;padding:10px 0;border:0;outline:0;background:transparent;color:var(--ink);font-size:12px}
-.hero-search:focus-within{border-color:var(--blue-strong);box-shadow:0 0 18px rgba(77,141,255,.3)}
+.hero-search:focus-within{border-color:rgba(255,255,255,.28);box-shadow:none}
 .hero-browse{
   padding:10px 18px;border:0;border-radius:13px;background:#c9b97d;color:#15120a;
   font-size:12px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease
