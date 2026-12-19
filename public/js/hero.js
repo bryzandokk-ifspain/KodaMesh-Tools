@@ -18,7 +18,8 @@ const SWORD_NAME     = 'sword1';   // la espada (Sword1) se une al brazo automá
 const ARM_MIN_RAISE  = 55;         // grados que sube con 1 click
 const ARM_MAX_RAISE  = 140;        // grados máximos con muchos clicks seguidos
 const ARM_MAX_COMBO  = 12;         // clicks seguidos para llegar al máximo
-const ARM_HOLD       = 0.5;        // segundos que se queda arriba en el aire
+const ARM_HOLD       = 0;          // pausa arriba antes de bajar (0 = baja apenas llega)
+const ARM_DOWN_TIME  = 0.3;        // segundos que tarda en bajar
 const COMBO_WINDOW   = 0.8;        // segundos sin click antes de que el combo empiece a bajar
 const ARM_SIGN       = MODEL_FLIP ? 1 : -1; // si el brazo sube hacia atrás, cambia el signo
 
@@ -300,28 +301,37 @@ function init() {
     if (dragging) targetSpin += e.movementX * 0.01;
   });
   // Click izquierdo: sube el brazo. Más clicks seguidos = más rápido y más alto
-  let armAngle = 0, armTarget = 0, armHold = 0, combo = 0, comboIdle = 0;
+  let armAngle = 0, armTarget = 0, combo = 0, comboIdle = 0;
+  let armPhase = 'idle', armTopTime = 0, downFrom = 0, downT = 0;  // idle | up | down
   const lerp = THREE.MathUtils.lerp;
   function swingClick() {
     combo = Math.min(combo + 1, ARM_MAX_COMBO);
     comboIdle = 0;
     const k = (combo - 1) / (ARM_MAX_COMBO - 1);                 // 0 con el primer click, 1 con el combo máximo
     armTarget = THREE.MathUtils.degToRad(lerp(ARM_MIN_RAISE, ARM_MAX_RAISE, k));
-    armHold = ARM_HOLD;                                            // cada click reinicia los 0.5 s en el aire
+    armPhase = 'up';                                               // sube (aunque esté bajando: continúa desde donde está)
+    armTopTime = 0;
   }
   function updateArm(dt) {
     comboIdle += dt;
     if (comboIdle > COMBO_WINDOW) combo = Math.max(0, combo - dt * 6);
-    // El tiempo en el aire se cuenta desde que el brazo llega arriba; pasados ARM_HOLD segundos baja
-    const atTop = armTarget > 0 && armAngle >= armTarget * 0.92;
-    if (armTarget > 0 && atTop) {
-      armHold -= dt;
-      if (armHold <= 0) armTarget = 0;
+
+    if (armPhase === 'up') {
+      const k = combo / ARM_MAX_COMBO;
+      const rate = lerp(12, 36, k);                                // subida: más rápida con el combo
+      armAngle += (armTarget - armAngle) * (1 - Math.exp(-rate * dt));
+      if (armAngle >= armTarget * 0.9) {                           // ya llegó arriba
+        armTopTime += dt;
+        if (armTopTime >= ARM_HOLD) {
+          armPhase = 'down'; downFrom = armAngle; downT = 0;       // y baja enseguida
+        }
+      }
+    } else if (armPhase === 'down') {
+      downT += dt;
+      const u = Math.min(downT / ARM_DOWN_TIME, 1);                // baja en exactamente ARM_DOWN_TIME segundos
+      armAngle = downFrom * (1 - u * u * (3 - 2 * u));
+      if (u >= 1) { armAngle = 0; armPhase = 'idle'; }
     }
-    const k = combo / ARM_MAX_COMBO;
-    const rate = armTarget > armAngle ? lerp(9, 34, k) : lerp(5, 8, k); // subida: más rápida con el combo
-    armAngle += (armTarget - armAngle) * (1 - Math.exp(-rate * dt));
-    if (Math.abs(armAngle) < 1e-4 && armTarget === 0) armAngle = 0;
   }
   canvas.addEventListener('pointerdown', (e) => {
     dragging = true;
