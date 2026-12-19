@@ -205,6 +205,11 @@ function parseOverlayType(body) {
   return null;
 }
 
+function parseOverlayWoolToClay(body) {
+  const raw = body?.overlayWoolToClay;
+  return raw === true || String(raw || '').trim().toLowerCase() === 'true';
+}
+
 function parseRecolorOptions(body) {
   const rawInput = String(body?.recolorHex || '').trim();
   if (!rawInput) return null;
@@ -321,6 +326,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       }
 
       const overlayType = parseOverlayType(req.body);
+      const overlayWoolToClay = overlayType === 'blocks' && parseOverlayWoolToClay(req.body);
       const recolorConfig = overlayType ? null : parseRecolorOptions(req.body);
 
       const jobId = crypto.randomUUID();
@@ -396,6 +402,8 @@ app.post('/api/portpack', createLimiter, (req, res) => {
             },
             {
               overlayType,
+              overlayWoolToClay,
+              woolToClay: overlayWoolToClay,
               onPreviews: previews => {
                 if (!Array.isArray(previews)) return;
                 const map = new Map();
