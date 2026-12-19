@@ -528,7 +528,8 @@ async function runPackJob(
             })
             : await runBlocksOverlayOnly(normalizedZipBuffer, {
                 onLog: msg => log(msg),
-                uploadPngBuffer
+                uploadPngBuffer,
+                woolToClay: Boolean(interaction?.woolToClay)
             });
 
         await Promise.race([flushOpenUse(ctx), sleep(5000)]);
@@ -1722,7 +1723,8 @@ async function portPack(
         progress: onProgress,
         log: onLog,
         selectSky: onSkySelection,
-        onPreviews: typeof options?.onPreviews === 'function' ? options.onPreviews : null
+        onPreviews: typeof options?.onPreviews === 'function' ? options.onPreviews : null,
+        woolToClay: Boolean(options?.woolToClay || options?.overlayWoolToClay)
     };
 
     return processPackFromDownload(
