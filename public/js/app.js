@@ -291,6 +291,94 @@
  const oProgressTrack = $("overlay-progress-track");
  const oProgressFill = $("overlay-progress-fill");
 
+ // Blocks overlay settings gear + popover (created dynamically if not in index.html)
+ const OVERLAY_WOOL_TO_CLAY_STORAGE_KEY = "kodamesh_overlay_wool_to_clay";
+ let overlayWoolToClay = (() => {
+  try {
+   return localStorage.getItem(OVERLAY_WOOL_TO_CLAY_STORAGE_KEY) === "true";
+  } catch (_) {
+   return false;
+  }
+ })();
+
+ const { oBlocksSettingsBtn, oBlocksPopover, oWoolToClayToggle } = (() => {
+  let btn = $("overlay-blocks-settings-btn");
+  let popover = $("overlay-blocks-popover");
+  let toggle = $("overlay-wool-to-clay-toggle");
+
+  if (!btn && oModeToggle?.parentElement) {
+   const host = oModeToggle.parentElement;
+   if (getComputedStyle(host).position === "static") {
+    host.style.position = "relative";
+   }
+
+   btn = document.createElement("button");
+   btn.type = "button";
+   btn.id = "overlay-blocks-settings-btn";
+   btn.className = "overlay-blocks-settings-btn hidden";
+   btn.title = "Blocks settings";
+   btn.setAttribute("aria-label", "Blocks overlay settings");
+   btn.setAttribute("aria-expanded", "false");
+   btn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
+   btn.style.display = "none";
+   btn.style.alignItems = "center";
+   btn.style.justifyContent = "center";
+   btn.style.marginLeft = "8px";
+   btn.style.padding = "8px";
+   btn.style.borderRadius = "10px";
+   btn.style.border = "1px solid rgba(148, 163, 184, 0.35)";
+   btn.style.background = "rgba(15, 23, 42, 0.7)";
+   btn.style.color = "#e2e8f0";
+   btn.style.cursor = "pointer";
+   oModeToggle.insertAdjacentElement("afterend", btn);
+
+   popover = document.createElement("div");
+   popover.id = "overlay-blocks-popover";
+   popover.className = "overlay-blocks-popover hidden";
+   popover.style.position = "absolute";
+   popover.style.top = "calc(100% + 8px)";
+   popover.style.right = "0";
+   popover.style.minWidth = "230px";
+   popover.style.padding = "10px 12px";
+   popover.style.borderRadius = "12px";
+   popover.style.border = "1px solid rgba(148, 163, 184, 0.35)";
+   popover.style.background = "#0f172a";
+   popover.style.color = "#f8fafc";
+   popover.style.boxShadow = "0 14px 32px rgba(0, 0, 0, 0.45)";
+   popover.style.zIndex = "50";
+
+   const label = document.createElement("label");
+   label.style.display = "flex";
+   label.style.alignItems = "center";
+   label.style.justifyContent = "space-between";
+   label.style.gap = "12px";
+   label.style.cursor = "pointer";
+   label.style.fontSize = "13px";
+   label.style.fontWeight = "500";
+
+   const text = document.createElement("span");
+   text.textContent = "Cambiar wool a clay";
+
+   toggle = document.createElement("input");
+   toggle.type = "checkbox";
+   toggle.id = "overlay-wool-to-clay-toggle";
+   toggle.checked = overlayWoolToClay;
+   toggle.style.width = "16px";
+   toggle.style.height = "16px";
+   toggle.style.cursor = "pointer";
+
+   label.append(text, toggle);
+   popover.appendChild(label);
+   host.appendChild(popover);
+  }
+
+  return {
+   oBlocksSettingsBtn: btn,
+   oBlocksPopover: popover,
+   oWoolToClayToggle: toggle
+  };
+ })();
+
  // Studio elements
  const sEyebrow = $("studio-eyebrow");
  const sHeading = $("studio-heading");
@@ -379,6 +467,11 @@
   "wool_colored_gray.png", "wool_colored_cyan.png", "wool_colored_yellow.png",
   "wool_colored_purple.png", "wool_colored_red.png"
  ];
+ const PACK_CLAY_FILES = [
+  "hardened_clay_stained_green.png", "hardened_clay_stained_blue.png", "hardened_clay_stained_orange.png",
+  "hardened_clay_stained_gray.png", "hardened_clay_stained_cyan.png", "hardened_clay_stained_yellow.png",
+  "hardened_clay_stained_purple.png", "hardened_clay_stained_red.png"
+ ];
  const PACK_SKY_FILES = [
   "cloud1.png", "cloud2.png", "starfield01.png", "starfield02.png",
   "starfield03.png", "starfield04.png", "skybox.png", "skybox1.png",
@@ -387,6 +480,7 @@
  const WANTED_PACK_PATHS = new Set([
   ...PACK_ITEM_FILES.map(name => "assets/minecraft/textures/items/" + name),
   ...PACK_WOOL_FILES.map(name => "assets/minecraft/textures/blocks/" + name),
+  ...PACK_CLAY_FILES.map(name => "assets/minecraft/textures/blocks/" + name),
   ...PACK_SKY_FILES.map(name => "assets/minecraft/mcpatcher/sky/world0/" + name),
   "assets/minecraft/textures/gui/icons.png"
  ]);
@@ -568,6 +662,22 @@
   if (studioNavToggle) studioNavToggle.setAttribute("aria-expanded", "false");
  }
 
+ function closeOverlayBlocksPopover() {
+  if (oBlocksPopover) oBlocksPopover.classList.add("hidden");
+  if (oBlocksSettingsBtn) oBlocksSettingsBtn.setAttribute("aria-expanded", "false");
+ }
+
+ function syncOverlayBlocksSettingsUi() {
+  const isBlocks = overlayMode === "blocks";
+  if (oBlocksSettingsBtn) {
+   oBlocksSettingsBtn.classList.toggle("hidden", !isBlocks);
+   oBlocksSettingsBtn.style.display = isBlocks ? "inline-flex" : "none";
+  }
+  if (!isBlocks) {
+   closeOverlayBlocksPopover();
+  }
+ }
+
  function closeStudioBetaModal() {
   pendingStudioMode = null;
   betaModalOpen = false;
@@ -633,6 +743,7 @@
   }
   if (currentPage === "library") renderLibrary();
   closeStudioMenu();
+  closeOverlayBlocksPopover();
   updateButton();
  }
 
@@ -1769,6 +1880,7 @@
   if (oModeMenu) oModeMenu.classList.add("hidden");
   if (oModeToggle) oModeToggle.setAttribute("aria-expanded", "false");
   if (oModeChevron) oModeChevron.classList.remove("open");
+  syncOverlayBlocksSettingsUi();
  }
 
  function setRecolorColor(hexValue) {
@@ -1891,16 +2003,44 @@
   oModeMenu.classList.toggle("hidden", !opening);
   oModeToggle.setAttribute("aria-expanded", String(opening));
   oModeChevron?.classList.toggle("open", opening);
+  closeOverlayBlocksPopover();
  });
 
  for (const opt of oModeOptions) {
   opt.addEventListener("click", () => setOverlayMode(opt.dataset.overlayMode));
  }
 
+ oBlocksSettingsBtn?.addEventListener("click", e => {
+  e.stopPropagation();
+  if (overlayMode !== "blocks" || !oBlocksPopover) return;
+  const opening = oBlocksPopover.classList.contains("hidden");
+  oBlocksPopover.classList.toggle("hidden", !opening);
+  oBlocksSettingsBtn.setAttribute("aria-expanded", String(opening));
+  if (oModeMenu) {
+   oModeMenu.classList.add("hidden");
+   oModeToggle?.setAttribute("aria-expanded", "false");
+   oModeChevron?.classList.remove("open");
+  }
+ });
+
+ oBlocksPopover?.addEventListener("click", e => e.stopPropagation());
+
+ oWoolToClayToggle?.addEventListener("change", () => {
+  overlayWoolToClay = Boolean(oWoolToClayToggle.checked);
+  try {
+   localStorage.setItem(OVERLAY_WOOL_TO_CLAY_STORAGE_KEY, String(overlayWoolToClay));
+  } catch (_) {}
+ });
+
  document.addEventListener("click", e => {
   if (studioDropdown && !studioDropdown.classList.contains("hidden")) {
    if (!studioDropdown.contains(e.target) && !studioNavToggle?.contains(e.target)) {
     closeStudioMenu();
+   }
+  }
+  if (oBlocksPopover && !oBlocksPopover.classList.contains("hidden")) {
+   if (!oBlocksPopover.contains(e.target) && !oBlocksSettingsBtn?.contains(e.target)) {
+    closeOverlayBlocksPopover();
    }
   }
   if (rModeMenu && !rModeMenu.classList.contains("hidden")) {
@@ -1952,9 +2092,11 @@
 
  oRunButton?.addEventListener("click", () => {
   if (!overlayFile) return;
-  executeJob(overlayFile, {
-   overlayType: overlayMode
-  });
+  const extra = { overlayType: overlayMode };
+  if (overlayMode === "blocks") {
+   extra.overlayWoolToClay = overlayWoolToClay ? "true" : "false";
+  }
+  executeJob(overlayFile, extra);
  });
 
  // Studio events
@@ -2016,6 +2158,7 @@
  document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
    closeStudioMenu();
+   closeOverlayBlocksPopover();
    if (betaModalOpen) closeStudioBetaModal();
    else if (studioModalOpen) closeStudioResultModal();
    else if (modalOpen) reset(currentPage);
