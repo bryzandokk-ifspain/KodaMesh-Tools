@@ -9,6 +9,7 @@ const HEAD_NAME  = 'head';  // se busca sin importar mayúsculas (Head, head, He
 const MAX_YAW    = 0.9;     // límite de giro de cabeza (radianes)
 const MAX_PITCH  = 0.5;     // límite arriba/abajo
 const FOLLOW     = 0.08;    // suavidad (menor = más lento)
+const BODY_FILL  = 0.5;     // 0 = más sombreado · 1 = textura plana sin luz
 const PITCH_SIGN = MODEL_FLIP ? -1 : 1; // arriba/abajo según hacia dónde mire el modelo
 
 const canvas = document.getElementById('hero-canvas');
@@ -53,17 +54,16 @@ function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMapping = THREE.NoToneMapping; // colores iguales a la textura (ACES oscurecía y ensuciaba)
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
   // Ambiente suave y equilibrado
-  scene.add(new THREE.HemisphereLight(0xb8ccff, 0x161b24, 0.82));
+  scene.add(new THREE.HemisphereLight(0xc9d8ff, 0x20283a, 0.9));
 
   // Luz principal más suave y difusa (orbita alrededor del personaje siguiendo el ratón)
-  const keySpot = new THREE.SpotLight(0xfff1d6, 52, 30, Math.PI * 0.28, 0.92, 1.35);
+  const keySpot = new THREE.SpotLight(0xfff1d6, 12, 30, Math.PI * 0.28, 0.92, 1.35);
   keySpot.position.set(0, 5.2, 3.2);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(2048, 2048);
@@ -74,14 +74,14 @@ function init() {
   scene.add(keySpot, keySpot.target);
 
   // Luz de contorno sutil (rim) para separar al personaje del fondo oscuro
-  const rim = new THREE.PointLight(0x6ea3ff, 14, 14);
+  const rim = new THREE.PointLight(0x6ea3ff, 8, 14);
   rim.position.set(-2.5, 2.4, -2.8);
   scene.add(rim);
 
   // Suelo invisible que recibe la sombra real del personaje
   const shadowFloor = new THREE.Mesh(
     new THREE.CircleGeometry(3.2, 64),
-    new THREE.ShadowMaterial({ opacity: 0.55 })
+    new THREE.ShadowMaterial({ opacity: 0.32 })
   );
   shadowFloor.rotation.x = -Math.PI / 2;
   shadowFloor.position.y = 0;
@@ -120,12 +120,12 @@ function init() {
 
   // Sombra de contacto firme justo debajo de las suelas
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.25, 1.25),
+    new THREE.PlaneGeometry(1.0, 1.0),
     new THREE.MeshBasicMaterial({
       map: createShadowTexture(),
       transparent: true,
       depthWrite: false,
-      opacity: 0.85
+      opacity: 0.6
     })
   );
   contactShadow.rotation.x = -Math.PI / 2;
@@ -146,13 +146,15 @@ function init() {
     if (MODEL_FLIP) model.rotation.y = Math.PI;
     model.updateMatrixWorld(true);
 
-    // Solidificar todos los materiales (evita transparencias y zonas invisibles en cabeza/pelo/accesorios)
+    // Materiales sólidos y limpios: sin brillos, sin auto-sombras, textura fiel
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const box = new THREE.Box3();
     model.traverse((o) => {
       if (o.isMesh && o.geometry) {
-        o.castShadow = true;
-        o.receiveShadow = true;
+        o.castShadow = true;        // proyecta sombra al suelo...
+        o.receiveShadow = false;    // ...pero NO sobre sí mismo (eso causaba las manchas)
 
+        const isHead = o.name.toLowerCase().startsWith(HEAD_NAME);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach((m) => {
           if (!m) return;
@@ -160,8 +162,17 @@ function init() {
           m.opacity = 1;
           m.depthWrite = true;
           m.depthTest = true;
-          m.alphaTest = 0;
-          m.side = THREE.DoubleSide;
+          m.alphaTest = 0.5;                                  // recorte limpio, sin semitransparencias
+          m.side = isHead ? THREE.DoubleSide : THREE.FrontSide; // doble cara solo en pelo/lentes
+          if ('metalness' in m) m.metalness = 0;
+          if ('roughness' in m) m.roughness = 1;               // sin brillos
+          if ('specularIntensity' in m) m.specularIntensity = 0; // quita el KHR_materials_specular
+          if (m.map) {
+            m.map.anisotropy = maxAniso;
+            m.emissive = new THREE.Color(0xffffff);            // la propia textura da el "relleno" de luz
+            m.emissiveMap = m.map;
+            m.emissiveIntensity = BODY_FILL;
+          }
           m.needsUpdate = true;
         });
 
@@ -182,7 +193,7 @@ function init() {
     model.position.x -= c.x;
     model.position.z -= c.z;
     // Baja ligeramente el modelo (-0.018) para que asiente firme sobre el círculo sin verse flotando
-    model.position.y -= (scaledBox.min.y + 0.018);
+    model.position.y -= (scaledBox.min.y + 0.006);
     pivot.add(model);
 
     // Buscar la cabeza (y el torso) por nombre
@@ -215,8 +226,8 @@ function init() {
     if (head) headBase = head.quaternion.clone();
 
     // Encuadre ligeramente más nivelado para que se note mejor el apoyo en el suelo
-    camera.position.set(0, 2.25, 9.2);
-    camera.lookAt(0, 1.05, 0);
+    camera.position.set(0, 2.0, 9.2);
+    camera.lookAt(0, 1.55, 0); // más alto = personaje más abajo en pantalla
     canvas.dataset.ready = '1';
   }, undefined, (err) => console.warn('[KodaMesh] No se pudo cargar el modelo:', err));
 
