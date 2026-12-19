@@ -18,6 +18,7 @@ const SWORD_NAME     = 'sword1';   // la espada (Sword1) se une al brazo automá
 const ARM_MIN_RAISE  = 55;         // grados que sube con 1 click
 const ARM_MAX_RAISE  = 140;        // grados máximos con muchos clicks seguidos
 const ARM_MAX_COMBO  = 12;         // clicks seguidos para llegar al máximo
+const ARM_HOLD       = 0.5;        // segundos que se queda arriba en el aire
 const COMBO_WINDOW   = 0.8;        // segundos sin click antes de que el combo empiece a bajar
 const ARM_SIGN       = MODEL_FLIP ? 1 : -1; // si el brazo sube hacia atrás, cambia el signo
 
@@ -306,12 +307,17 @@ function init() {
     comboIdle = 0;
     const k = (combo - 1) / (ARM_MAX_COMBO - 1);                 // 0 con el primer click, 1 con el combo máximo
     armTarget = THREE.MathUtils.degToRad(lerp(ARM_MIN_RAISE, ARM_MAX_RAISE, k));
-    armHold = lerp(0.2, 0.45, k);                                  // se queda arriba más tiempo si sigues clicando
+    armHold = ARM_HOLD;                                            // cada click reinicia los 0.5 s en el aire
   }
   function updateArm(dt) {
     comboIdle += dt;
     if (comboIdle > COMBO_WINDOW) combo = Math.max(0, combo - dt * 6);
-    if (armHold > 0) armHold -= dt; else armTarget = 0;           // sin clicks: baja el brazo
+    // El tiempo en el aire se cuenta desde que el brazo llega arriba; pasados ARM_HOLD segundos baja
+    const atTop = armTarget > 0 && armAngle >= armTarget * 0.92;
+    if (armTarget > 0 && atTop) {
+      armHold -= dt;
+      if (armHold <= 0) armTarget = 0;
+    }
     const k = combo / ARM_MAX_COMBO;
     const rate = armTarget > armAngle ? lerp(9, 34, k) : lerp(5, 8, k); // subida: más rápida con el combo
     armAngle += (armTarget - armAngle) * (1 - Math.exp(-rate * dt));
