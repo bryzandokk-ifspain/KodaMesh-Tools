@@ -48,6 +48,23 @@ function createFloorGlowTexture() {
   return tex;
 }
 
+// Caja real del modelo a partir de los vértices.
+// (Box3.setFromObject cuenta los shape keys de piernas/brazos y agranda la caja: el personaje "flotaba")
+const _v = new THREE.Vector3();
+function expandByRealVertices(box, root) {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.attributes.position;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      box.expandByPoint(_v);
+    }
+  });
+  return box;
+}
+
 function init() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -176,19 +193,16 @@ function init() {
           m.needsUpdate = true;
         });
 
-        box.expandByObject(o);
       }
     });
+    expandByRealVertices(box, model);
 
     const size = box.getSize(new THREE.Vector3());
     const scale = 2.05 / (size.y || 1);
     model.scale.multiplyScalar(scale);
     model.updateMatrixWorld(true);
 
-    const scaledBox = new THREE.Box3();
-    model.traverse((o) => {
-      if (o.isMesh && o.geometry) scaledBox.expandByObject(o);
-    });
+    const scaledBox = expandByRealVertices(new THREE.Box3(), model);
     const c = scaledBox.getCenter(new THREE.Vector3());
     model.position.x -= c.x;
     model.position.z -= c.z;
@@ -208,10 +222,10 @@ function init() {
       console.warn('[KodaMesh] No encontré un objeto llamado "Head" en el .glb');
     } else if (!head.isBone) {
       model.updateMatrixWorld(true);
-      const headBox = new THREE.Box3().setFromObject(head);
+      const headBox = expandByRealVertices(new THREE.Box3(), head);
       const neckWorld = new THREE.Vector3();
       if (torso) {
-        const tb = new THREE.Box3().setFromObject(torso);
+        const tb = expandByRealVertices(new THREE.Box3(), torso);
         neckWorld.set((tb.min.x + tb.max.x) / 2, tb.max.y, (tb.min.z + tb.max.z) / 2);
       } else {
         neckWorld.set((headBox.min.x + headBox.max.x) / 2, headBox.min.y, (headBox.min.z + headBox.max.z) / 2);
