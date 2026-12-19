@@ -18,7 +18,7 @@ const SWORD_NAME     = 'sword1';   // la espada (Sword1) se une al brazo automá
 const ARM_MIN_RAISE  = 55;         // grados que sube con 1 click
 const ARM_MAX_RAISE  = 140;        // grados máximos con muchos clicks seguidos
 const ARM_MAX_COMBO  = 12;         // clicks seguidos para llegar al máximo
-const ARM_HOLD       = 0.5;        // segundos que se queda arriba en el aire
+const ARM_HOLD       = 0.2;        // segundos que se queda arriba en el aire
 const COMBO_WINDOW   = 0.8;        // segundos sin click antes de que el combo empiece a bajar
 const ARM_SIGN       = MODEL_FLIP ? 1 : -1; // si el brazo sube hacia atrás, cambia el signo
 
