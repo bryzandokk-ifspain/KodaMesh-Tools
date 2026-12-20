@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-/* ====== AJUSTES (cámbialos si hace falta) ====== */
+/* ====== AJUSTES (OPEN SOURCE PASOS) ====== */
 const MODEL_FLIP = true;    // tu modelo mira hacia -Z en el .glb, por eso se gira 180°
 const NECK_PART  = 'torso'; // la cabeza gira desde la parte de arriba de esta pieza
 const HEAD_NAME  = 'head';  // se busca sin importar mayúsculas (Head, head, Head.001...)
@@ -374,9 +374,6 @@ function init() {
   const mouse = { x: 0, y: 0 };
   let spin = 0, targetSpin = 0, dragging = false;
   let lightAngle = 0, lightY = 5.2;
-  const angleEl = document.getElementById('hero-angle');
-  const hintEl = angleEl && angleEl.parentElement;
-  if (hintEl && !/Click/i.test(hintEl.textContent)) hintEl.insertBefore(document.createTextNode('Click to swing · '), hintEl.firstChild);
 
   // Encuadre: personaje abajo, con los pies sobre el anillo
   camera.position.set(0, 2.0, 9.2);
@@ -559,9 +556,6 @@ function init() {
     lastT = now;
     spin += (targetSpin - spin) * 0.1;
     pivot.rotation.y = spin;
-    if (angleEl) {
-      angleEl.textContent = String(Math.round(((THREE.MathUtils.radToDeg(spin) % 360) + 360) % 360)).padStart(3, '0') + '°';
-    }
 
     // Luz que orbita alrededor del personaje siguiendo el ratón
     const targetLightAngle = mouse.x * 1.15;
