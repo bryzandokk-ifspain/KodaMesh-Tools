@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 
 /* ====== AJUSTES (OPEN SOURCE PASOS) ====== */
 const MODEL_FLIP = true;    // tu modelo mira hacia -Z en el .glb, por eso se gira 180°
@@ -246,14 +244,7 @@ function injectPickerStyles() {
 @keyframes swordSpin{to{transform:rotate(360deg)}}
 @media (max-width:820px){.sword-picker{bottom:60px}}
 @media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}
-.roblox-avatar-box{position:absolute;left:50%;bottom:82px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid rgba(255,255,255,.11);border-radius:999px;background:rgba(9,13,20,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 26px rgba(0,0,0,.45)}
-.roblox-avatar-input{width:170px;padding:7px 10px;border:0;outline:0;background:transparent;color:#f2f5fb;font:inherit;font-size:12px}
-.roblox-avatar-input::placeholder{color:rgba(242,245,251,.48)}
-.roblox-avatar-btn{padding:7px 12px;border:0;border-radius:999px;background:#c9ba7a;color:#17140a;font:inherit;font-size:11px;font-weight:700;cursor:pointer;transition:background .15s ease,transform .15s ease}
-.roblox-avatar-btn:hover:not(:disabled){background:#d8cc95;transform:translateY(-1px)}
-.roblox-avatar-btn:disabled{opacity:.55;cursor:wait}
-.roblox-avatar-status{position:absolute;left:50%;bottom:128px;transform:translateX(-50%);z-index:5;font-size:11px;color:#93a1b8;text-shadow:0 2px 6px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
-@media (max-width:820px){.roblox-avatar-box{bottom:122px}.roblox-avatar-input{width:138px}.roblox-avatar-status{bottom:168px}}`;
+@media (max-width:820px){}`;
   document.head.appendChild(st);
 }
 
@@ -496,175 +487,6 @@ function init() {
   });
   host.appendChild(picker);
   selectSkin(0, true);
-
-  // ---- Casilla de usuario / ID de Roblox (R6 o R15) ----
-  const apiBase = String((window.KODAMESH_CONFIG && window.KODAMESH_CONFIG.API_BASE_URL) || '').replace(/\/$/, '');
-  const avatarBox = document.createElement('form');
-  avatarBox.className = 'roblox-avatar-box';
-  avatarBox.setAttribute('aria-label', 'Load Roblox Avatar');
-
-  const avatarInput = document.createElement('input');
-  avatarInput.type = 'text';
-  avatarInput.className = 'roblox-avatar-input';
-  avatarInput.placeholder = 'Roblox user o ID';
-  avatarInput.autocomplete = 'off';
-
-  const avatarBtn = document.createElement('button');
-  avatarBtn.type = 'submit';
-  avatarBtn.className = 'roblox-avatar-btn';
-  avatarBtn.textContent = 'Load';
-
-  const avatarStatus = document.createElement('div');
-  avatarStatus.className = 'roblox-avatar-status';
-
-  avatarBox.append(avatarInput, avatarBtn);
-  host.append(avatarBox, avatarStatus);
-
-  let customAvatarLoaded = false;
-
-  async function loadRobloxAvatar(query) {
-    const q = String(query || '').trim();
-    if (!q) return;
-    avatarBtn.disabled = true;
-    avatarStatus.textContent = 'Buscando avatar de Roblox...';
-
-    try {
-      const endpoint = `${apiBase}/api/roblox-avatar?q=${encodeURIComponent(q)}`;
-      const res = await fetch(endpoint);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'No se pudo cargar el usuario.');
-      }
-      if (!data.model || !data.model.obj) {
-        let appliedFallback = false;
-        if (data.headshotUrl && active && active.model) {
-          try {
-            const texLoader = new THREE.TextureLoader();
-            texLoader.setCrossOrigin('anonymous');
-            const tex = await texLoader.loadAsync(data.headshotUrl);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = maxAniso;
-            active.model.traverse((o) => {
-              if (!o.isMesh) return;
-              const k = keyOf(o);
-              const isHeadMesh = k === HEAD_NAME || (o.parent && keyOf(o.parent) === HEAD_NAME);
-              if (!isHeadMesh) return;
-              const mats = Array.isArray(o.material) ? o.material : [o.material];
-              mats.forEach((m) => {
-                if (!m) return;
-                m.map = tex;
-                m.emissive = new THREE.Color(0xffffff);
-                m.emissiveMap = tex;
-                m.emissiveIntensity = BODY_FILL;
-                m.needsUpdate = true;
-              });
-            });
-            appliedFallback = true;
-          } catch (_) {
-            appliedFallback = false;
-          }
-        }
-        if (data.headshotUrl && avatarBox.parentElement) {
-          let preview = document.getElementById('roblox-avatar-preview');
-          if (!preview) {
-            preview = document.createElement('img');
-            preview.id = 'roblox-avatar-preview';
-            preview.style.cssText = 'position:absolute;left:50%;bottom:154px;transform:translateX(-50%);width:64px;height:64px;border-radius:14px;border:1px solid rgba(201,186,122,.5);box-shadow:0 8px 24px rgba(0,0,0,.55);z-index:5;object-fit:cover;background:#0d1219';
-            host.appendChild(preview);
-          }
-          preview.src = data.headshotUrl;
-          preview.alt = data.displayName || q;
-        }
-        spawnWave();
-        avatarStatus.textContent = appliedFallback
-          ? `${data.displayName || q} (modo 2D/3D base — 403 en Roblox 3D)`
-          : (data.notice || 'Roblox 3D bloqueado (403).');
-        setTimeout(() => { avatarStatus.textContent = ''; }, 3500);
-        return;
-      }
-
-      avatarStatus.textContent = `Cargando 3D de ${data.displayName || q}...`;
-
-      const mtlLoader = new MTLLoader();
-      mtlLoader.setResourcePath(`${apiBase}/api/roblox-cdn/`);
-      const materials = data.model.mtl
-        ? await mtlLoader.loadAsync(`${apiBase}/api/roblox-cdn/${data.model.mtl}`)
-        : null;
-      if (materials) materials.preload();
-
-      const objLoader = new OBJLoader();
-      if (materials) objLoader.setMaterials(materials);
-      const obj = await objLoader.loadAsync(`${apiBase}/api/roblox-cdn/${data.model.obj}`);
-
-      // Normalize materials and size to match the KodaMesh stage
-      obj.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = true;
-        o.receiveShadow = false;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => {
-          if (!m) return;
-          m.side = THREE.DoubleSide;
-          if ('metalness' in m) m.metalness = 0;
-          if ('roughness' in m) m.roughness = 1;
-          if (m.map) {
-            m.map.anisotropy = maxAniso;
-            m.emissive = new THREE.Color(0xffffff);
-            m.emissiveMap = m.map;
-            m.emissiveIntensity = BODY_FILL;
-          }
-          m.needsUpdate = true;
-        });
-      });
-
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const scale = 2.05 / (size.y || 1);
-      obj.scale.multiplyScalar(scale);
-      obj.updateMatrixWorld(true);
-
-      const scaledBox = new THREE.Box3().setFromObject(obj);
-      const c = scaledBox.getCenter(new THREE.Vector3());
-      obj.position.x -= c.x;
-      obj.position.z -= c.z;
-      obj.position.y -= (scaledBox.min.y + 0.006);
-
-      // Attach current sword to Right Arm (or fallback to right side pivot)
-      const currentSword = active && active.sword ? active.sword.clone() : null;
-      if (currentSword) {
-        currentSword.position.set(0.65, 0.95, 0.35);
-        obj.add(currentSword);
-      }
-
-      // Build shoulder pivot for click swing animation
-      const shoulder = new THREE.Group();
-      shoulder.position.set(0, 1.35, 0);
-      obj.add(shoulder);
-
-      mount({
-        model: obj,
-        head: null,
-        headBase: null,
-        shoulder,
-        shoulderBase: shoulder.quaternion.clone(),
-        sword: currentSword
-      });
-      customAvatarLoaded = true;
-      spawnWave();
-      avatarStatus.textContent = `${data.displayName || q} listo`;
-      setTimeout(() => { if (customAvatarLoaded) avatarStatus.textContent = ''; }, 2500);
-    } catch (err) {
-      avatarStatus.textContent = err.message || 'Error cargando avatar.';
-    } finally {
-      avatarBtn.disabled = false;
-    }
-  }
-
-  avatarBox.addEventListener('submit', (e) => {
-    e.preventDefault();
-    loadRobloxAvatar(avatarInput.value);
-  });
-
 
   addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
