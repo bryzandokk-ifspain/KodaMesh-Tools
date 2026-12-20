@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 
 /* ====== AJUSTES (OPEN SOURCE PASOS) ====== */
 const MODEL_FLIP = true;    // tu modelo mira hacia -Z en el .glb, por eso se gira 180°
@@ -243,7 +245,15 @@ function injectPickerStyles() {
 .sword-btn.loading::after{content:"";position:absolute;inset:6px;border-radius:50%;border:2px solid rgba(95,216,255,.9);border-top-color:transparent;animation:swordSpin .7s linear infinite}
 @keyframes swordSpin{to{transform:rotate(360deg)}}
 @media (max-width:820px){.sword-picker{bottom:60px}}
-@media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}
+.roblox-avatar-box{position:absolute;left:50%;bottom:82px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid rgba(255,255,255,.11);border-radius:999px;background:rgba(9,13,20,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 26px rgba(0,0,0,.45)}
+.roblox-avatar-input{width:170px;padding:7px 10px;border:0;outline:0;background:transparent;color:#f2f5fb;font:inherit;font-size:12px}
+.roblox-avatar-input::placeholder{color:rgba(242,245,251,.48)}
+.roblox-avatar-btn{padding:7px 12px;border:0;border-radius:999px;background:#c9ba7a;color:#17140a;font:inherit;font-size:11px;font-weight:700;cursor:pointer;transition:background .15s ease,transform .15s ease}
+.roblox-avatar-btn:hover:not(:disabled){background:#d8cc95;transform:translateY(-1px)}
+.roblox-avatar-btn:disabled{opacity:.55;cursor:wait}
+.roblox-avatar-status{position:absolute;left:50%;bottom:128px;transform:translateX(-50%);z-index:5;font-size:11px;color:#93a1b8;text-shadow:0 2px 6px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
+@media (max-width:820px){.roblox-avatar-box{bottom:122px}.roblox-avatar-input{width:138px}.roblox-avatar-status{bottom:168px}}`;
   document.head.appendChild(st);
 }
 
@@ -521,8 +531,15 @@ function init() {
       }
     } else if (armPhase === 'down') {
       downT += dt;
-      const u = Math.min(downT / ARM_DOWN_TIME, 1);                // baja en exactamente ARM_DOWN_TIME segundos
-      armAngle = downFrom * (1 - u * u * (3 - 2 * u));
+      const u = Math.min(downT / ARM_DOWN_TIME, 1);                // baja con rebote hacia abajo
+      const easeOutBounce = (t) => {
+        const n1 = 7.5625, d1 = 2.75;
+        if (t < 1 / d1) return n1 * t * t;
+        if (t < 2 / d1) return n1 * (t -= 1.5 / d1) * t + 0.75;
+        if (t < 2.5 / d1) return n1 * (t -= 2.25 / d1) * t + 0.9375;
+        return n1 * (t -= 2.625 / d1) * t + 0.984375;
+      };
+      armAngle = downFrom * (1 - easeOutBounce(u));
       if (u >= 1) { armAngle = 0; armPhase = 'idle'; }
     }
   }
