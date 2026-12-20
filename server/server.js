@@ -336,6 +336,37 @@ app.get('/api/roblox-avatar', async (req, res) => {
     );
     const headshotUrl = headRes.data?.data?.[0]?.imageUrl || null;
 
+        const relayUrl = String(process.env.ROBLOX_AVATAR_RELAY_URL || '').trim().replace(/\/$/, '');
+    const relayToken = String(process.env.ROBLOX_AVATAR_RELAY_TOKEN || '').trim();
+
+    if (relayUrl) {
+      const relayHeaders = { Accept: 'application/json' };
+      if (relayToken) relayHeaders['X-Relay-Token'] = relayToken;
+
+      const relayRes = await fetch(
+        `${relayUrl}?userId=${encodeURIComponent(userId)}`,
+        { headers: relayHeaders }
+      );
+      const relayData = await relayRes.json().catch(() => null);
+      if (!relayRes.ok || !relayData?.success) {
+        return res.status(relayRes.status || 502).json({
+          error: relayData?.error || `Relay Worker devolvió HTTP ${relayRes.status}.`,
+          userId,
+          displayName,
+          headshotUrl
+        });
+      }
+
+      return res.json({
+        success: true,
+        userId,
+        displayName,
+        state: relayData.state || 'Completed',
+        model: relayData.model || null,
+        headshotUrl
+      });
+    }
+
     // Poll avatar-3d briefly if Roblox returns Pending / 202
     let tData = null;
     let lastStatus = 0;
@@ -354,7 +385,7 @@ app.get('/api/roblox-avatar', async (req, res) => {
 
     if (!tData) {
       return res.status(502).json({
-        error: `Roblox thumbnails API bloqueó o no respondió (HTTP ${lastStatus || 'ERR'}). No requiere API key; suele pasar por IP de servidor.`,
+        error: `Roblox thumbnails API bloqueó o no respondió (HTTP ${lastStatus || 'ERR'}). Configura ROBLOX_AVATAR_RELAY_URL para usar el Worker.`,
         userId,
         displayName,
         headshotUrl
