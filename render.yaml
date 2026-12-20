@@ -11,3 +11,5 @@ services:
         value: 22.15.0
       - key: MAX_CONCURRENT_JOBS
         value: 1
+      - key: DATABASE_URL   # pega aquí la URL de Neon/Supabase (Render > Environment)
+        sync: false
