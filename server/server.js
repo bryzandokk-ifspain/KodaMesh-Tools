@@ -349,11 +349,15 @@ app.get('/api/roblox-avatar', async (req, res) => {
       );
       const relayData = await relayRes.json().catch(() => null);
       if (!relayRes.ok || !relayData?.success) {
-        return res.status(relayRes.status || 502).json({
-          error: relayData?.error || `Relay Worker devolvió HTTP ${relayRes.status}.`,
+        return res.status(200).json({
+          success: true,
           userId,
           displayName,
-          headshotUrl
+          state: 'Blocked3D',
+          model: null,
+          headshotUrl,
+          fallback2d: true,
+          notice: 'Roblox bloqueó el 3D (HTTP 403). Mostrando retrato 2D.'
         });
       }
 
