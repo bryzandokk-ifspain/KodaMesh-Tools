@@ -180,6 +180,10 @@ async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer, woolToC
     ClayRed: '0'
   };
 
+  // Cada bloque se procesa por separado: los que se encuentran reciben su ID,
+  // y los que faltan (o no se pudieron procesar/subir) se quedan en "0".
+  // Un bloque con problemas nunca cancela el resultado de los demás.
+  let uploadedCount = 0;
   await Promise.all(Object.entries(activeMap).map(async ([fileName, fieldName]) => {
     const entry = blockFiles[fileName];
     if (!entry) {
@@ -189,22 +193,40 @@ async function runBlocksOverlayOnly(zipBuffer, { onLog, uploadPngBuffer, woolToC
       return;
     }
 
-    const rawBuf = await entry.buffer();
-    const resizedPng = await sharp(rawBuf)
-      .ensureAlpha()
-      .resize(1024, 1024, {
-        fit: 'fill',
-        kernel: sharp.kernel.nearest
-      })
-      .png({ compressionLevel: 9 })
-      .toBuffer();
+    try {
+      const rawBuf = await entry.buffer();
+      const resizedPng = await sharp(rawBuf)
+        .ensureAlpha()
+        .resize(1024, 1024, {
+          fit: 'fill',
+          kernel: sharp.kernel.nearest
+        })
+        .png({ compressionLevel: 9 })
+        .toBuffer();
 
-    const assetId = await uploadPngBuffer(resizedPng, `Overlay_${fieldName}_${Date.now()}`);
-    output[fieldName] = String(assetId);
-    if (typeof onLog === 'function') {
-      onLog(`> Uploaded ${fileName} -> ${fieldName}: ${output[fieldName]}`);
+      const assetId = await uploadPngBuffer(resizedPng, `Overlay_${fieldName}_${Date.now()}`);
+      output[fieldName] = String(assetId);
+      uploadedCount++;
+      if (typeof onLog === 'function') {
+        onLog(`> Uploaded ${fileName} -> ${fieldName}: ${output[fieldName]}`);
+      }
+    } catch (blockError) {
+      output[fieldName] = '0';
+      if (typeof onLog === 'function') {
+        const reason = String(blockError?.message || blockError || 'unknown error').slice(0, 140);
+        onLog(`! Could not use ${fileName} (${reason}), keeping "0"`);
+      }
     }
   }));
+
+  if (typeof onLog === 'function') {
+    const total = targetNames.length;
+    if (uploadedCount === 0) {
+      onLog(`! No block textures were uploaded (0/${total}). Every ID is "0".`);
+    } else {
+      onLog(`> Blocks done: ${uploadedCount}/${total} uploaded, ${total - uploadedCount} left as "0"`);
+    }
+  }
 
   return JSON.stringify(output, null, 2);
 }
