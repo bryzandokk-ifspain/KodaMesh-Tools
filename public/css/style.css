@@ -1583,3 +1583,138 @@ body.on-landing{overflow:hidden}
   box-shadow:0 14px 34px rgba(0,0,0,.5);
 }
 .studio-dropdown-item:hover,.studio-dropdown-item.active{background:rgba(255,255,255,.08);border-color:transparent;color:var(--ink)}
+
+
+/* ================= SIN BORDES AZULES · CRISTAL + DORADO (Home y todos los Tools) =================
+   1) Lo que antes era azul pasa a dorado (#c9ba7a): acentos, barras de progreso, puntos, iconos...
+   2) Los botones no tienen borde: son cristal transparente borroso, o dorado en las acciones principales. */
+:root{
+  --blue:#c9ba7a;
+  --blue-strong:#d8cc95;
+  --blue-tint:rgba(201,186,122,.12);
+  --on-blue:#17140a;
+  --gold:#c9ba7a;
+  --gold-strong:#d8cc95;
+  --on-gold:#17140a;
+  --gold-tint:rgba(201,186,122,.16);
+  --glass:rgba(255,255,255,.07);
+  --glass-hover:rgba(255,255,255,.12);
+  --glass-active:rgba(255,255,255,.17);
+}
+
+/* ---- Botones de cristal (sin borde, fondo transparente borroso) ---- */
+.browse-button,
+.studio-action-btn,
+.studio-mini-ghost,
+.studio-tool-btn,
+.remove-file,
+.modal-close,
+.recolor-mini-btn,
+.recolor-mode-trigger,
+.recolor-settings-toggle,
+.sky-option,
+.global-settings-btn{
+  border-color:transparent;
+  background:var(--glass);
+  color:var(--ink);
+  box-shadow:none;
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+  transition:background .15s ease,color .15s ease,transform .15s ease;
+}
+.browse-button:hover,
+.studio-action-btn:hover:not(:disabled),
+.studio-mini-ghost:hover:not(:disabled),
+.studio-tool-btn:hover,
+.remove-file:hover,
+.modal-close:hover,
+.recolor-mini-btn:hover,
+.recolor-mode-trigger:hover,
+.recolor-settings-toggle:hover,
+.sky-option:hover:not(:disabled),
+.global-settings-btn:hover{
+  border-color:transparent;
+  background:var(--glass-hover);
+  color:var(--ink);
+}
+.studio-tool-btn.active{
+  border:2px solid transparent;
+  background:var(--gold-tint);
+  color:var(--gold);
+}
+.global-settings-btn.open{border-color:transparent;background:var(--glass-active);color:var(--gold)}
+.global-settings-btn:focus-visible,
+.gs-switch input:focus-visible + .gs-slider{outline:2px solid rgba(201,186,122,.7)}
+.studio-action-btn:disabled{background:var(--glass);color:var(--muted)}
+.studio-swatch-btn{border-color:transparent}
+.studio-swatch-btn:hover{border-color:transparent;transform:scale(1.14)}
+.recolor-mode-option:hover,.recolor-mode-option.selected{background:var(--glass-hover);color:var(--gold)}
+
+/* ---- Botones dorados (acciones principales) ---- */
+.primary-button,
+.recolor-submit-button,
+.copy-button,
+.library-copy-btn{
+  border-color:transparent;
+  background:var(--gold);
+  color:var(--on-gold);
+  transition:background .15s ease,box-shadow .2s ease,transform .15s ease;
+}
+.primary-button:hover:not(:disabled),
+.recolor-submit-button:hover:not(:disabled),
+.copy-button:hover:not(:disabled),
+.library-copy-btn:hover{
+  background:var(--gold-strong);
+  box-shadow:0 8px 26px rgba(201,186,122,.28);
+  transform:translateY(-1px);
+}
+/* Sin archivo / sin permiso: el botón dorado pasa a cristal apagado */
+.primary-button:disabled,
+.recolor-submit-button:disabled,
+.copy-button:disabled{
+  background:var(--glass);
+  color:var(--muted);
+  opacity:1;
+  box-shadow:none;
+  transform:none;
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+}
+.hero-browse{background:var(--gold)}
+
+/* ---- Iconos, etiquetas y tarjetas: cristal en vez de cajas azules ---- */
+.upload-symbol{border:0;background:var(--glass);color:var(--gold)}
+.file-icon{border:0;background:var(--gold-tint);color:var(--gold)}
+.file-card{border:0;background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.eyebrow,.library-kicker{border:0;background:var(--gold-tint);color:var(--gold)}
+.brand-copy h1 span{background:var(--gold-tint);color:var(--gold)}
+.format-pill,.pending-label{border:0;background:var(--glass);color:var(--gold);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.section-subtitle{border-left:0;border-radius:8px;background:var(--glass);color:var(--gold)}
+.notice{border:0;background:var(--glass)}
+.notice.error{border:0;background:rgba(255,107,107,.12)}
+.studio-viewport{background:rgba(255,255,255,.03)}
+
+/* ---- Zona de arrastre y paneles: sin bordes azules ---- */
+.dropzone{border:2px dashed rgba(255,255,255,.16);background:rgba(255,255,255,.02)}
+.dropzone:hover,.dropzone.dragover{border-color:rgba(201,186,122,.55);background:rgba(201,186,122,.06)}
+.terminal-panel,.studio-canvas-stage{border:1px solid rgba(255,255,255,.09)}
+.results-modal,.sky-modal{
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(13,18,25,.82);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  backdrop-filter:blur(18px) saturate(140%);
+}
+.recolor-mode-menu{
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(13,18,25,.86);
+  -webkit-backdrop-filter:blur(16px);
+  backdrop-filter:blur(16px);
+}
+
+/* ---- Hover/foco: sin cambiar a borde azul ---- */
+.library-card:hover{border-color:var(--line);background:var(--glass)}
+.recolor-item-chip:hover{border-color:var(--line);background:var(--glass-hover)}
+.recolor-color-box:hover{border-color:var(--line)}
+.library-search:focus,
+.studio-select:focus,
+.studio-hex-input:focus{border-color:rgba(201,186,122,.55)}
