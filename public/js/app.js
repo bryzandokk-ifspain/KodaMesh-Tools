@@ -198,11 +198,6 @@
  const studioDropdown = $("studio-dropdown");
  const studioDropdownItems = Array.from(document.querySelectorAll("[data-studio-mode]"));
 
- const studioBetaModal = $("studio-beta-modal");
- const closeStudioBeta = $("close-studio-beta");
- const studioBetaCopy = $("studio-beta-copy");
- const studioBetaCancel = $("studio-beta-cancel");
- const studioBetaContinue = $("studio-beta-continue");
 
  const modal = $("results-modal");
  const closeResults = $("close-results");
@@ -358,8 +353,6 @@
 
  let currentPage = "landing";
  let studioMode = "mesh"; // "mesh" | "texture"
- let pendingStudioMode = null;
- let betaModalOpen = false;
  let selectedFile = null;
  let recolorFile = null;
  let overlayFile = null;
@@ -514,7 +507,7 @@
 
  function updateButton() {
   const apiReady = Boolean(API_BASE_URL) && !API_BASE_URL.includes("YOUR-BACKEND");
-  const locked = activeJob || modalOpen || studioModalOpen || betaModalOpen || !apiReady;
+  const locked = activeJob || modalOpen || studioModalOpen || !apiReady;
   if (port) {
    port.disabled = !selectedFile || locked;
   }
@@ -599,26 +592,6 @@
 
  function syncOverlayBlocksSettingsUi() {
   // The gear lives in a fixed corner and is shown in every interface; nothing to toggle.
- }
-
- function closeStudioBetaModal() {
-  pendingStudioMode = null;
-  betaModalOpen = false;
-  if (studioBetaModal) studioBetaModal.classList.add("hidden");
-  updateButton();
- }
-
- function openStudioBetaModal(mode) {
-  const normalized = mode === "texture" ? "texture" : "mesh";
-  const toolLabel = normalized === "texture" ? "Texture Creator" : "Mesh Creator";
-  pendingStudioMode = normalized;
-  betaModalOpen = true;
-  if (studioBetaCopy) {
-   studioBetaCopy.innerHTML = `<strong>${toolLabel}</strong> is currently <strong>experimental &amp; in beta</strong>. Warning: features, previews, or uploads may have bugs or unexpected behavior while under active development.`;
-  }
-  if (studioBetaModal) studioBetaModal.classList.remove("hidden");
-  closeStudioMenu();
-  updateButton();
  }
 
  function applyStudioModeUi(mode) {
@@ -1525,7 +1498,7 @@
  }
 
  function handleStudioPointerDown(e) {
-  if (activeJob || betaModalOpen || studioModalOpen) return;
+  if (activeJob || studioModalOpen) return;
   const cell = getCellFromPointerEvent(e);
   if (!cell) return;
 
@@ -1856,20 +1829,10 @@
   item.addEventListener("click", e => {
    e.stopPropagation();
    if (activeJob) return;
-   openStudioBetaModal(item.dataset.studioMode);
+   closeStudioMenu();
+   switchPage("studio", item.dataset.studioMode === "texture" ? "texture" : "mesh");
   });
  }
-
- closeStudioBeta?.addEventListener("click", closeStudioBetaModal);
- studioBetaCancel?.addEventListener("click", closeStudioBetaModal);
- studioBetaModal?.addEventListener("click", e => {
-  if (e.target === studioBetaModal) closeStudioBetaModal();
- });
- studioBetaContinue?.addEventListener("click", () => {
-  const chosenMode = pendingStudioMode || "mesh";
-  closeStudioBetaModal();
-  switchPage("studio", chosenMode);
- });
 
  browse?.addEventListener("click", e => { e.stopPropagation(); input?.click(); });
  zone?.addEventListener("click", () => input?.click());
@@ -2084,8 +2047,7 @@
   if (e.key === "Escape") {
    closeStudioMenu();
    closeOverlayBlocksPopover();
-   if (betaModalOpen) closeStudioBetaModal();
-   else if (studioModalOpen) closeStudioResultModal();
+   if (studioModalOpen) closeStudioResultModal();
    else if (modalOpen) reset(currentPage);
   }
  });
