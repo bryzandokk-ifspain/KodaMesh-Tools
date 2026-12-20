@@ -536,6 +536,34 @@ function init() {
         throw new Error(data.error || 'No se pudo cargar el usuario.');
       }
       if (!data.model || !data.model.obj) {
+        let appliedFallback = false;
+        if (data.headshotUrl && active && active.model) {
+          try {
+            const texLoader = new THREE.TextureLoader();
+            texLoader.setCrossOrigin('anonymous');
+            const tex = await texLoader.loadAsync(data.headshotUrl);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = maxAniso;
+            active.model.traverse((o) => {
+              if (!o.isMesh) return;
+              const k = keyOf(o);
+              const isHeadMesh = k === HEAD_NAME || (o.parent && keyOf(o.parent) === HEAD_NAME);
+              if (!isHeadMesh) return;
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              mats.forEach((m) => {
+                if (!m) return;
+                m.map = tex;
+                m.emissive = new THREE.Color(0xffffff);
+                m.emissiveMap = tex;
+                m.emissiveIntensity = BODY_FILL;
+                m.needsUpdate = true;
+              });
+            });
+            appliedFallback = true;
+          } catch (_) {
+            appliedFallback = false;
+          }
+        }
         if (data.headshotUrl && avatarBox.parentElement) {
           let preview = document.getElementById('roblox-avatar-preview');
           if (!preview) {
@@ -547,7 +575,12 @@ function init() {
           preview.src = data.headshotUrl;
           preview.alt = data.displayName || q;
         }
-        throw new Error(data.error || 'Roblox no devolvió el 3D (mostrando retrato 2D si está disponible).');
+        spawnWave();
+        avatarStatus.textContent = appliedFallback
+          ? `${data.displayName || q} (modo 2D/3D base — 403 en Roblox 3D)`
+          : (data.notice || 'Roblox 3D bloqueado (403).');
+        setTimeout(() => { avatarStatus.textContent = ''; }, 3500);
+        return;
       }
 
       avatarStatus.textContent = `Cargando 3D de ${data.displayName || q}...`;
