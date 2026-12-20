@@ -536,7 +536,18 @@ function init() {
         throw new Error(data.error || 'No se pudo cargar el usuario.');
       }
       if (!data.model || !data.model.obj) {
-        throw new Error('Roblox aún está generando el 3D de este avatar. Intenta en unos segundos.');
+        if (data.headshotUrl && avatarBox.parentElement) {
+          let preview = document.getElementById('roblox-avatar-preview');
+          if (!preview) {
+            preview = document.createElement('img');
+            preview.id = 'roblox-avatar-preview';
+            preview.style.cssText = 'position:absolute;left:50%;bottom:154px;transform:translateX(-50%);width:64px;height:64px;border-radius:14px;border:1px solid rgba(201,186,122,.5);box-shadow:0 8px 24px rgba(0,0,0,.55);z-index:5;object-fit:cover;background:#0d1219';
+            host.appendChild(preview);
+          }
+          preview.src = data.headshotUrl;
+          preview.alt = data.displayName || q;
+        }
+        throw new Error(data.error || 'Roblox no devolvió el 3D (mostrando retrato 2D si está disponible).');
       }
 
       avatarStatus.textContent = `Cargando 3D de ${data.displayName || q}...`;
