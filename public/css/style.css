@@ -1718,3 +1718,17 @@ body.on-landing{overflow:hidden}
 .library-search:focus,
 .studio-select:focus,
 .studio-hex-input:focus{border-color:rgba(201,186,122,.55)}
+
+
+/* ================= LIMPIEZA: quitar borde raro en Home, Overlay y Recolor ================= */
+#home-layout,
+#recolor-layout,
+#overlay-layout,
+.home-layout,
+.recolor-layout,
+.workspace,
+.recolor-workspace {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
