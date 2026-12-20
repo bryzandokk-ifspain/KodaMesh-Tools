@@ -282,6 +282,74 @@ function safeError(error) {
   return raw.slice(0, 500);
 }
 
+
+// ---------- Roblox Avatar Loader (no API key required) ----------
+app.get('/api/roblox-avatar', async (req, res) => {
+  try {
+    const raw = String(req.query.q || '').trim();
+    if (!raw) return res.status(400).json({ error: 'Falta usuario o ID de Roblox.' });
+
+    let userId = /^\d+$/.test(raw) ? raw : null;
+    let displayName = raw;
+
+    if (!userId) {
+      const uRes = await fetch('https://users.roblox.com/v1/usernames/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usernames: [raw], excludeBannedUsers: false })
+      });
+      if (!uRes.ok) return res.status(502).json({ error: 'Roblox users API no respondió.' });
+      const uData = await uRes.json();
+      const found = uData?.data?.[0];
+      if (!found?.id) return res.status(404).json({ error: `Usuario "${raw}" no encontrado.` });
+      userId = String(found.id);
+      displayName = found.displayName || found.name || raw;
+    }
+
+    const tRes = await fetch(`https://thumbnails.roblox.com/v1/users/avatar-3d?userId=${encodeURIComponent(userId)}`);
+    if (!tRes.ok) return res.status(502).json({ error: 'Roblox thumbnails API no respondió.' });
+    const tData = await tRes.json();
+
+    const imageUrl = tData?.imageUrl;
+    if (!imageUrl) {
+      return res.json({ success: true, userId, displayName, state: tData?.state || 'Pending', model: null });
+    }
+
+    // Fetch the 3D JSON descriptor directly from the server to avoid browser CORS
+    const metaRes = await fetch(imageUrl);
+    const meta = metaRes.ok ? await metaRes.json() : null;
+
+    res.json({ success: true, userId, displayName, state: tData?.state || 'Completed', model: meta });
+  } catch (err) {
+    console.error('[ROBLOX AVATAR]', err.message);
+    res.status(500).json({ error: 'Error consultando el avatar de Roblox.' });
+  }
+});
+
+// Simple proxy for Roblox 3D CDN hashes (rbxcdn.com) to bypass browser CORS
+app.get('/api/roblox-cdn/:hash', async (req, res) => {
+  try {
+    const hash = String(req.params.hash || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!hash) return res.status(400).send('Invalid hash');
+    // Roblox CDN shard calculation
+    let i = 31;
+    for (let k = 0; k < hash.length; k++) i ^= hash.charCodeAt(k);
+    const serverIdx = i % 8;
+    const url = `https://t${serverIdx}.rbxcdn.com/${hash}`;
+    const cdnRes = await fetch(url);
+    if (!cdnRes.ok) return res.status(cdnRes.status).send('CDN fetch failed');
+    const contentType = cdnRes.headers.get('content-type') || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const buf = Buffer.from(await cdnRes.arrayBuffer());
+    res.send(buf);
+  } catch (err) {
+    res.status(500).send('Proxy error');
+  }
+});
+// ----------------------------------------------------------------
+
 app.get('/api/health', (_req, res) => res.json({ success: true, service: 'KodaMesh PortPack API' }));
 
 app.post('/api/studio/upload', studioLimiter, (req, res) => {
