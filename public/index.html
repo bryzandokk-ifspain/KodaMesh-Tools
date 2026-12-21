@@ -1,279 +1,182 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#05070b">
-  <meta name="description" content="KodaMesh PortPack">
-  <title>KodaMesh — Tools</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
-  <link rel="preload" href="assets/fonts/MinecraftBold-nMK1.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=dark-2">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KodaMesh — PortPack & Creators Packs</title>
+  <link rel="stylesheet" href="css/creators-upload.css" />
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #070a10;
+      color: #f2f5fb;
+    }
+    .km-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    .km-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 24px;
+    }
+    .km-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .km-brand__badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(201, 186, 122, 0.16);
+      color: #c9ba7a;
+      border: 1px solid rgba(201, 186, 122, 0.35);
+    }
+    .km-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .km-library-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .km-search {
+      min-width: 220px;
+      max-width: 320px;
+      margin-top: 0;
+    }
+    .km-panel-box {
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #0b1018;
+      padding: 18px;
+    }
+  </style>
 </head>
 <body>
-<div class="ambient ambient-one"></div>
-<div class="ambient ambient-two"></div>
-<header class="topbar"><a class="wordmark logo-link" href="#" data-goto="landing" aria-label="KodaMesh"> <img src="assets/kodamesh-logo.webp" alt="KodaMesh" /> </a><nav class="navigation" aria-label="Main navigation"><button class="nav-button" type="button" data-page="home">Home</button>
-<div class="studio-nav-wrap" id="studio-nav-wrap"><button class="nav-button studio-nav-trigger" id="studio-nav-toggle" type="button" aria-expanded="false" aria-haspopup="menu"> <span>Tools</span> <span class="studio-caret" aria-hidden="true">▾</span> </button>
-<div class="studio-dropdown hidden" id="studio-dropdown" role="menu"><button class="studio-dropdown-item" type="button" data-tool-page="recolor" role="menuitem">Recolor</button> <button class="studio-dropdown-item" type="button" data-tool-page="overlay" role="menuitem">Overlay</button> <button class="studio-dropdown-item" type="button" data-studio-mode="texture" role="menuitem">Studio · Texture Creator</button> <button class="studio-dropdown-item" type="button" data-studio-mode="mesh" role="menuitem">Studio · Mesh Creator</button></div>
-</div>
-</nav><button class="nav-search" id="nav-search" type="button" aria-label="Search library"> <svg viewbox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg> <span>Search packs</span><kbd>Ctrl K</kbd> </button> <button class="nav-upload" type="button" disabled="disabled" title="Locked"> <svg viewbox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg> Upload </button></header><main class="landing-layout" id="landing-layout" aria-label="Home">
-<div class="hero-light" aria-hidden="true"></div>
-<canvas id="hero-canvas" aria-hidden="true"></canvas>
-<div class="hero-copy">
-<h1>BridgeDuels texture packs.<br /><span>Try one on.</span></h1>
-<div class="hero-actions"><label class="hero-search"> <svg viewbox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg> <input id="hero-search" type="search" placeholder="Search packs or creators" autocomplete="off" /> </label> <button class="hero-browse" id="hero-browse" type="button">Browse packs <span>→</span></button></div>
-</div>
-<span class="hero-tag tag-a">Recolor</span> <span class="hero-tag tag-b">Overlay</span> <span class="hero-tag tag-c">Studio</span> <span class="hero-tag tag-d">1.8.9 → BridgeDuels</span></main><main class="layout hidden" id="home-layout">
-<aside class="brand-panel">
-<div class="logo-wrap"><img src="assets/kodamesh-logo.webp" alt="KodaMesh crystal logo" /></div>
-<div class="brand-copy"></div>
-<div class="brand-foot"><span class="mini-line"></span>Oficial Kodamesh</div>
-</aside>
-<section class="workspace" aria-labelledby="workspace-title">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Home / 01</p>
-<p class="section-subtitle">Minecraft 1.8.9 [.zip] to a BridgeDuels TexturePack</p>
-</div>
-<div></div>
-</div>
-<div class="dropzone" id="dropzone" role="button" aria-label="Choose a ZIP resource pack" tabindex="0"><input id="file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3 id="drop-title">Drop your pack here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="file-name">resource-pack.zip</strong> <span id="file-meta">0 MB · Ready to validate</span></div>
-<button class="remove-file" id="remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="action-row">
-<div class="privacy-note"></div>
-<button class="primary-button" id="port-button" type="button" disabled="disabled"> <span>UPLOAD</span><span class="button-arrow">↗</span> </button></div>
-<div class="notice hidden" id="notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="progress-label">1%</span> <span id="progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="PortPack progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
-<div class="terminal-progress-fill" id="progress-fill"></div>
-</div>
-<div class="terminal-output" id="terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="recolor-layout hidden" id="recolor-layout">
-<section class="recolor-workspace" aria-labelledby="recolor-heading">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Recolor / 02</p>
-<h2 id="recolor-heading">Recolor Pack</h2>
-<p class="section-subtitle">Select items, color mode and HEX color to recolor and build BridgeDuels JSONs</p>
-</div>
-</div>
-<div class="dropzone recolor-dropzone" id="recolor-dropzone" role="button" aria-label="Choose a ZIP resource pack for Recolor" tabindex="0"><input id="recolor-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3>Choose a file or drop it here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="recolor-browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="recolor-file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="recolor-file-name">resource-pack.zip</strong> <span id="recolor-file-meta">0 MB · ZIP file selected</span></div>
-<button class="remove-file" id="recolor-remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="recolor-controls-row">
-<div class="recolor-mode-wrap"><button class="recolor-mode-trigger" id="recolor-mode-toggle" type="button" aria-expanded="false"> <span id="recolor-mode-label">Tint</span> <span class="recolor-chevron" id="recolor-mode-chevron">&lt;</span> </button>
-<div class="recolor-mode-menu hidden" id="recolor-mode-menu" role="menu"><button class="recolor-mode-option" type="button" data-mode="tint">Tint</button> <button class="recolor-mode-option" type="button" data-mode="accent_shift">Accent shift</button></div>
-</div>
-<label class="recolor-color-box" for="recolor-color-picker" title="Pick recolor HEX color"> <span class="recolor-hex-text" id="recolor-hex-text">#ffffff</span> <input class="recolor-color-input" id="recolor-color-picker" type="color" value="#ffffff" aria-label="Recolor HEX color" /> <span class="recolor-swatch" id="recolor-swatch" style="background: #ffffff;"></span> </label></div>
-<div class="recolor-settings-box"><button class="recolor-settings-toggle" id="recolor-settings-toggle" type="button" aria-expanded="false"> <span class="recolor-settings-left"> <span class="recolor-settings-icon" aria-hidden="true">☰</span> <span>Settings</span> <span class="recolor-selected-count" id="recolor-selected-count">(25/25)</span> </span> <span class="recolor-chevron" id="recolor-settings-chevron">&lt;</span> </button>
-<div class="recolor-items-panel hidden" id="recolor-items-panel">
-<div class="recolor-items-toolbar"><button class="recolor-mini-btn" id="recolor-select-all" type="button">Select all</button> <button class="recolor-mini-btn" id="recolor-clear-all" type="button">Clear all</button></div>
-<div class="recolor-items-grid" id="recolor-items-grid"></div>
-</div>
-</div>
-<button class="recolor-submit-button" id="recolor-run-button" type="button" disabled="disabled"> <span class="recolor-palette-icon" aria-hidden="true">🎨</span> <span>Recolor Pack</span> </button>
-<div class="notice hidden" id="recolor-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="recolor-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="recolor-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="recolor-progress-label">1%</span> <span id="recolor-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Recolor progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="recolor-progress-track">
-<div class="terminal-progress-fill" id="recolor-progress-fill"></div>
-</div>
-<div class="terminal-output" id="recolor-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="recolor-layout hidden" id="overlay-layout">
-<section class="recolor-workspace" aria-labelledby="overlay-heading">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Overlay / 03</p>
-<h2 id="overlay-heading">Overlay Pack</h2>
-<p class="section-subtitle">Choose Sky or Blocks overlay and upload your Minecraft 1.8.9 [.zip]</p>
-</div>
-</div>
-<div class="dropzone recolor-dropzone" id="overlay-dropzone" role="button" aria-label="Choose a ZIP resource pack for Overlay" tabindex="0"><input id="overlay-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3>Choose a file or drop it here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="overlay-browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="overlay-file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="overlay-file-name">resource-pack.zip</strong> <span id="overlay-file-meta">0 MB · ZIP file selected</span></div>
-<button class="remove-file" id="overlay-remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="recolor-controls-row">
-<div class="recolor-mode-wrap" style="grid-column: 1 / -1;"><button class="recolor-mode-trigger" id="overlay-mode-toggle" type="button" aria-expanded="false"> <span id="overlay-mode-label">Sky</span> <span class="recolor-chevron" id="overlay-mode-chevron">&lt;</span> </button>
-<div class="recolor-mode-menu hidden" id="overlay-mode-menu" role="menu"><button class="recolor-mode-option selected" type="button" data-overlay-mode="sky">Sky</button> <button class="recolor-mode-option" type="button" data-overlay-mode="blocks">Blocks</button></div>
-</div>
-</div>
-<button class="recolor-submit-button" id="overlay-run-button" type="button" disabled="disabled"> <span>Upload</span><span class="button-arrow">↗</span> </button>
-<div class="notice hidden" id="overlay-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="overlay-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="overlay-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="overlay-progress-label">1%</span> <span id="overlay-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Overlay progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overlay-progress-track">
-<div class="terminal-progress-fill" id="overlay-progress-fill"></div>
-</div>
-<div class="terminal-output" id="overlay-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="studio-layout hidden" id="studio-layout" aria-label="Studio Pixel Editor">
-<section class="studio-workspace">
-<div class="section-heading">
-<div>
-<p class="eyebrow" id="studio-eyebrow">Studio / Mesh Creator</p>
-<h2 id="studio-heading">Mesh Creator</h2>
-<p class="section-subtitle" id="studio-subtitle">Paint transparent pixel art (16x to 512x) and upload to Roblox</p>
-</div>
-</div>
-<div class="studio-top-bar">
-<div class="studio-top-group"><button class="studio-action-btn" id="studio-import-btn" type="button">Import PNG</button> <input id="studio-png-input" type="file" accept=".png,image/png" hidden="" /> <button class="studio-action-btn" id="studio-download-btn" type="button">Download</button> <button class="studio-action-btn" id="studio-undo-btn" type="button">Undo</button> <button class="studio-action-btn" id="studio-redo-btn" type="button">Redo</button> <button class="studio-action-btn studio-mini-ghost" id="studio-clear-btn" type="button">Clear</button></div>
-<div class="studio-top-group"><label class="studio-select-label" for="studio-grid-size">Grid</label><select class="studio-select" id="studio-grid-size" aria-label="Grid resolution">
-<option value="16" selected="selected">16x16</option>
-<option value="32">32x32</option>
-<option value="64">64x64</option>
-<option value="128">128x128</option>
-<option value="256">256x256</option>
-<option value="512">512x512</option>
-</select><label class="studio-slider-wrap" for="studio-pixel-size"> <span>Pixel Size (<strong id="studio-pixel-size-val">1</strong>)</span> <input id="studio-pixel-size" type="range" min="1" max="8" step="1" value="1" /> </label> <label class="studio-slider-wrap" for="studio-zoom-range"> <span>Zoom (<strong id="studio-zoom-val">100%</strong>)</span> <input id="studio-zoom-range" type="range" min="100" max="400" step="25" value="100" /> </label></div>
-</div>
-<div class="studio-editor-grid">
-<aside class="studio-sidebar">
-<div class="studio-tools-box"><span class="studio-box-title">Tools</span>
-<div class="studio-tools-list"><button class="studio-tool-btn active" type="button" data-studio-tool="pencil" title="Pencil">✏️ Pencil</button> <button class="studio-tool-btn" type="button" data-studio-tool="eraser" title="Eraser">🧹 Eraser</button> <button class="studio-tool-btn" type="button" data-studio-tool="bucket" title="Fill Bucket">🪣 Bucket</button> <button class="studio-tool-btn" type="button" data-studio-tool="eyedropper" title="Eyedropper">💉 Picker</button> <button class="studio-tool-btn" type="button" data-studio-tool="zoom" title="Loupe Zoom">🔍 Zoom</button></div>
-</div>
-<div class="studio-color-box"><span class="studio-box-title">Color &amp; HEX</span> <label class="studio-color-row" for="studio-color-picker"> <span class="studio-color-preview" id="studio-color-preview" style="background: #0f172a;"></span> <input class="studio-color-native" id="studio-color-picker" type="color" value="#0f172a" aria-label="Pick color" /> <span class="studio-color-pick-label">Pick</span> </label>
-<div class="studio-hex-input-wrap"><label for="studio-hex-input">HEX</label> <input class="studio-hex-input" id="studio-hex-input" type="text" maxlength="7" value="#0f172a" spellcheck="false" aria-label="Color HEX code" /></div>
-<div class="studio-palette" id="studio-palette" aria-label="Color palette"></div>
-</div>
-</aside>
-<div class="studio-canvas-column">
-<div class="studio-coords-bar"><span id="studio-coords">X: 0 · Y: 0</span> <span id="studio-res-badge">16x16 cells · Transparent PNG</span></div>
-<div class="studio-viewport" id="studio-viewport">
-<div class="studio-canvas-stage" id="studio-canvas-stage"><canvas id="studio-canvas" width="16" height="16"></canvas></div>
-</div>
-<div class="studio-upload-bar"><button class="primary-button studio-upload-btn" id="studio-upload-btn" type="button"> <span id="studio-upload-label">Upload Mesh</span> <span class="button-arrow">↗</span> </button></div>
-</div>
-</div>
-<div class="notice hidden" id="studio-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="studio-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="studio-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="studio-progress-label">1%</span> <span id="studio-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Studio upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="studio-progress-track">
-<div class="terminal-progress-fill" id="studio-progress-fill"></div>
-</div>
-<div class="terminal-output" id="studio-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="library-layout hidden" id="library-layout" aria-label="Library">
-<section class="library-workspace">
-<div class="library-header"><span class="library-kicker">LIBRARY</span>
-<h2 class="library-title">PORT HISTORY</h2>
-<input id="library-search" type="search" class="library-search" placeholder="Search packs or creators" autocomplete="off" /></div>
-<div id="library-list" class="library-list"></div>
-</section>
-</main>
-<div class="sky-overlay hidden" id="sky-modal" role="dialog" aria-modal="true" aria-labelledby="sky-modal-title">
-<section class="sky-modal">
-<div class="sky-modal-heading">
-<p class="eyebrow"></p>
-<h2 id="sky-modal-title">Choose your sky<span>.</span></h2>
-<p></p>
-</div>
-<div class="sky-options" id="sky-options"></div>
-<p class="sky-modal-note"></p>
-</section>
-</div>
-<div class="results-overlay hidden" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-<section class="results-modal"><button class="modal-close" id="close-results" type="button" aria-label="Close results">×</button>
-<div class="modal-heading">
-<p class="eyebrow"></p>
-<h2 id="modal-title">Pack<span>:</span></h2>
-<p></p>
-</div>
-<div class="modal-result-grid">
-<article class="modal-result-card">
-<div class="modal-card-top"><span class="result-type"></span> <span class="result-status" id="main-state">READY</span></div>
-<textarea class="modal-json-output" id="main-output" spellcheck="false" readonly="readonly"></textarea> <button class="copy-button" id="copy-main" type="button">Copy JSON</button></article>
-</div>
-<p class="modal-footer-note"></p>
-</section>
-</div>
-<div class="results-overlay hidden" id="studio-result-modal" role="dialog" aria-modal="true" aria-labelledby="studio-modal-title">
-<section class="results-modal studio-id-modal"><button class="modal-close" id="close-studio-result" type="button" aria-label="Close Studio results">×</button>
-<div class="modal-heading">
-<p class="eyebrow">Studio</p>
-<h2 id="studio-modal-title">Asset IDs<span>:</span></h2>
-<p id="studio-modal-subtitle">Uploaded to Roblox</p>
-</div>
-<div class="modal-result-grid">
-<article class="modal-result-card">
-<div class="modal-card-top"><span class="result-type">TEXTURE</span> <span class="result-status">READY</span></div>
-<h3>TextureID</h3>
-<input class="studio-id-field" id="studio-texture-id-input" type="text" readonly="readonly" spellcheck="false" /> <button class="copy-button" id="copy-studio-texture-id" type="button">Copy</button></article>
-<article class="modal-result-card hidden" id="studio-mesh-id-card">
-<div class="modal-card-top"><span class="result-type">MESH</span> <span class="result-status">READY</span></div>
-<h3>MeshContentID</h3>
-<input class="studio-id-field" id="studio-mesh-id-input" type="text" readonly="readonly" spellcheck="false" /> <button class="copy-button" id="copy-studio-mesh-id" type="button">Copy</button></article>
-</div>
-</section>
-</div>
-<p>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="importmap">
-  { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  } }
+  <div class="km-shell">
+    <header class="km-topbar">
+      <div class="km-brand">
+        <span>KodaMesh</span>
+        <span class="km-brand__badge">Bridge Duels</span>
+      </div>
+      <div class="km-actions">
+        <button type="button" class="km-btn km-btn--primary" id="km-open-upload-btn">Upload</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="km-panel-box" aria-label="Library">
+        <div class="km-library-head">
+          <div class="km-library-tabs" role="tablist">
+            <button type="button" class="km-tab-btn" id="tab-my-library" role="tab" aria-selected="false">Library</button>
+            <button type="button" class="km-tab-btn is-active" id="tab-creators-packs" role="tab" aria-selected="true">Creators packs</button>
+          </div>
+          <input
+            type="search"
+            id="km-creators-search"
+            class="km-input km-search"
+            placeholder="Buscar pack, creador o tag..."
+          />
+        </div>
+
+        <div id="view-my-library" style="display:none;">
+          <p class="km-hint">Tu biblioteca local/guardada de PortPack. Conecta aquí tu renderizador existente de <code>/api/library</code>.</p>
+          <div id="km-my-library-grid"></div>
+        </div>
+
+        <div id="view-creators-packs">
+          <div id="km-creators-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    window.KODAMESH_CONFIG = window.KODAMESH_CONFIG || { API_BASE_URL: '' };
   </script>
-<script src="js/config.js"></script>
-</p>
-<!-- Global settings (gear in fixed corner, all interfaces) -->
-<div class="global-settings" id="global-settings">
-<div class="global-settings-popover hidden" id="global-settings-popover" role="dialog" aria-label="Settings"><label class="gs-row" for="overlay-wool-to-clay-toggle"> <span class="gs-label">Change wool to clay</span> <span class="gs-switch"> <input type="checkbox" id="overlay-wool-to-clay-toggle" /> <span class="gs-slider" aria-hidden="true"></span> </span> </label></div>
-<button class="global-settings-btn" id="global-settings-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="global-settings-popover"> <svg viewbox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> </button></div>
-<p>
-<script src="js/app.js?v=dark-2"></script>
-<script type="module" src="js/hero.js"></script>
-</p>
+  <script type="module">
+    import { CreatorsPackFlow, renderCreatorsPacksGrid } from './js/creators-upload.js';
+
+    const apiBase = window.KODAMESH_CONFIG?.API_BASE_URL || '';
+    const uploadBtn = document.getElementById('km-open-upload-btn');
+    const tabMyLib = document.getElementById('tab-my-library');
+    const tabCreators = document.getElementById('tab-creators-packs');
+    const viewMyLib = document.getElementById('view-my-library');
+    const viewCreators = document.getElementById('view-creators-packs');
+    const creatorsGrid = document.getElementById('km-creators-grid');
+    const searchInput = document.getElementById('km-creators-search');
+
+    let searchTimer = null;
+
+    async function loadCreatorsPacks(query = '') {
+      const url = new URL(`${apiBase || window.location.origin}/api/creators-packs`);
+      if (query.trim()) url.searchParams.set('q', query.trim());
+      const endpoint = apiBase ? `${apiBase}/api/creators-packs${url.search}` : `/api/creators-packs${url.search}`;
+
+      try {
+        const res = await fetch(endpoint);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los packs.');
+        renderCreatorsPacksGrid(creatorsGrid, data.items || [], (id) => flow.openPackDetail(id));
+      } catch (err) {
+        creatorsGrid.innerHTML = `<p class="km-error">${err.message}</p>`;
+      }
+    }
+
+    const flow = new CreatorsPackFlow({
+      apiBase,
+      onSaved: () => {
+        setActiveTab('creators');
+        loadCreatorsPacks(searchInput.value);
+      }
+    });
+
+    function setActiveTab(tab) {
+      const isCreators = tab === 'creators';
+      tabCreators.classList.toggle('is-active', isCreators);
+      tabCreators.setAttribute('aria-selected', String(isCreators));
+      tabMyLib.classList.toggle('is-active', !isCreators);
+      tabMyLib.setAttribute('aria-selected', String(!isCreators));
+      viewCreators.style.display = isCreators ? '' : 'none';
+      viewMyLib.style.display = isCreators ? 'none' : '';
+      if (isCreators) loadCreatorsPacks(searchInput.value);
+    }
+
+    uploadBtn?.addEventListener('click', () => flow.open(true));
+    tabCreators?.addEventListener('click', () => setActiveTab('creators'));
+    tabMyLib?.addEventListener('click', () => setActiveTab('library'));
+
+    searchInput?.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadCreatorsPacks(searchInput.value), 220);
+    });
+
+    // Refrescar automáticamente cuando termine una revisión de 60s
+    setInterval(() => {
+      if (viewCreators.style.display !== 'none') {
+        loadCreatorsPacks(searchInput.value);
+      }
+    }, 5000);
+
+    loadCreatorsPacks();
+  </script>
 </body>
 </html>
