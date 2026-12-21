@@ -155,11 +155,30 @@ export class CreatorsPackFlow {
     }, SLOW_PARSE_THRESHOLD_MS);
 
     try {
-      const parsed = JSON.parse(trimmed);
-      const meta = validateBridgeDuelsJson(parsed);
+      const localObj = JSON.parse(trimmed);
+      let parsed = localObj;
+      let matchedItems = 0;
+
+      if (localObj && localObj.t === 'buffer' && typeof localObj.zbase64 === 'string') {
+        const res = await fetch(`${this.apiBase}/api/creators-packs/parse`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rawText: trimmed })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.parsed) {
+          throw new Error(data.error || 'No se pudo descomprimir el zbase64.');
+        }
+        parsed = data.parsed;
+        matchedItems = Number(data.matchedItems || 0);
+      } else {
+        const meta = validateBridgeDuelsJson(localObj);
+        matchedItems = meta.matchedCount;
+      }
+
       if (slowProgress) slowProgress.value = 100;
       if (slowPct) slowPct.textContent = '100%';
-      return { parsed, matchedItems: meta.matchedCount };
+      return { parsed, matchedItems };
     } finally {
       clearTimeout(thresholdTimer);
       clearInterval(intervalId);
