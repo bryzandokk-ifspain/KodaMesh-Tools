@@ -5,14 +5,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const crypto = require('node:crypto');
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
-const path = require('node:path');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
 const sharp = require('sharp');
-
-const execFileAsync = promisify(execFile);
 
 process.on('unhandledRejection', reason => console.error('[UNHANDLED REJECTION]', reason));
 process.on('uncaughtException', error => console.error('[UNCAUGHT EXCEPTION]', error));
@@ -26,30 +19,10 @@ const MAX_UPLOAD = 100 * 1024 * 1024;
 const MAX_STUDIO_PNG = 15 * 1024 * 1024;
 const JOB_TTL = 60 * 60 * 1000;
 const SKY_SELECTION_TTL = 15 * 60 * 1000;
-const REVIEW_DURATION_MS = 60 * 1000;
-
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
-const CREATORS_DIR = path.join(DATA_DIR, 'creators-packs-media');
-const CREATORS_DB = path.join(DATA_DIR, 'creators-packs.json');
-const BLENDER_BIN = String(process.env.BLENDER_BIN || 'blender').trim();
-const BLENDER_BLEND_PATH = String(process.env.BLENDER_BLEND_PATH || '').trim();
-const BLENDER_SCRIPT_PATH = path.resolve(__dirname, 'blender', 'render_preview.py');
-
-const REQUIRED_ITEMS = [
-  'bow_standby.png', 'diamond.png', 'diamond_sword.png', 'diamond_pickaxe.png',
-  'diamond_axe.png', 'emerald.png', 'ender_pearl.png', 'gold_sword.png',
-  'gold_pickaxe.png', 'gold_axe.png', 'iron_ingot.png', 'wood_pickaxe.png',
-  'wood_sword.png', 'wood_axe.png', 'apple_golden.png', 'fireball.png'
-];
-
 const jobs = new Map();
 let runningJobs = 0;
-let previewRenderRunning = false;
 const MAX_CONCURRENT_JOBS = Math.max(1, Math.min(3, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
-const allowedOrigins = String(process.env.CORS_ORIGIN || 'https://kodamesh.qd.je')
-  .split(',')
-  .map(v => v.trim())
-  .filter(Boolean);
+const allowedOrigins = String(process.env.CORS_ORIGIN || 'https://kodamesh.qd.je').split(',').map(v => v.trim()).filter(Boolean);
 
 if (!process.env.ROBLOX_API_KEY || !process.env.ROBLOX_CREATOR_ID) {
   throw new Error('Missing ROBLOX_API_KEY or ROBLOX_CREATOR_ID in server environment.');
@@ -67,19 +40,15 @@ app.use(cors({
   maxAge: 86400
 }));
 app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      fontSrc: ["'self'", 'data:'],
-      connectSrc: ["'self'", 'https:'],
-      objectSrc: ["'none'"],
-      baseUri: ["'self'"],
-      frameAncestors: ["'none'"]
-    }
-  }
+  contentSecurityPolicy: { directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+    fontSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'", 'https:'],
+    objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'none'"]
+  } }
 }));
 
 const createLimiter = rateLimit({
@@ -103,6 +72,7 @@ const jobPollLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many status checks. Please slow down and retry.' }
 });
+// ---------- Shared library (every ported pack from every visitor) ----------
 const libraryReadLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 120,
@@ -148,325 +118,6 @@ async function buildLibraryIcon(dataUrl) {
   }
 }
 
-let creatorsWriteQueue = Promise.resolve();
-
-async function ensureCreatorsStore() {
-  await fsp.mkdir(CREATORS_DIR, { recursive: true });
-  if (!fs.existsSync(CREATORS_DB)) {
-    await fsp.writeFile(CREATORS_DB, JSON.stringify({ items: [] }, null, 2), 'utf8');
-  }
-}
-
-async function readCreatorsDb() {
-  await ensureCreatorsStore();
-  try {
-    const raw = await fsp.readFile(CREATORS_DB, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.items) ? parsed.items : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function writeCreatorsDb(items) {
-  creatorsWriteQueue = creatorsWriteQueue.then(async () => {
-    await ensureCreatorsStore();
-    const tmp = `${CREATORS_DB}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify({ items }, null, 2), 'utf8');
-    await fsp.rename(tmp, CREATORS_DB);
-  });
-  return creatorsWriteQueue;
-}
-
-function computeReviewState(item) {
-  const now = Date.now();
-  const createdAt = Number(item.createdAt || now);
-  const endsAt = Number(item.reviewEndsAt || createdAt + REVIEW_DURATION_MS);
-  const elapsed = Math.max(0, now - createdAt);
-  const total = Math.max(1, endsAt - createdAt);
-  const percent = Math.min(100, Math.round((elapsed / total) * 100));
-  const approved = now >= endsAt;
-  return { approved, percent, reviewEndsAt: endsAt };
-}
-
-async function saveDataUrlImage(dataUrl, filePath) {
-  const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(String(dataUrl || ''));
-  if (!match) return false;
-  const buf = Buffer.from(match[2], 'base64');
-  if (!buf.length || buf.length > 8 * 1024 * 1024) return false;
-  const normalized = await sharp(buf, { failOn: 'none' })
-    .resize(540, 960, { fit: 'cover' })
-    .png({ compressionLevel: 8 })
-    .toBuffer();
-  await fsp.writeFile(filePath, normalized);
-  return true;
-}
-
-function extractBridgeItems(packJson) {
-  const root = packJson && typeof packJson === 'object' ? packJson : {};
-  const source = root.items || root.textures || root.assets || root;
-  const result = {};
-  for (const key of REQUIRED_ITEMS) {
-    const base = key.replace(/\.png$/i, '');
-    const entry = source[key] || source[base] || null;
-    if (entry && typeof entry === 'object') {
-      result[key] = {
-        textureId: entry.textureId || entry.texture || entry.id || null,
-        meshContentId: entry.meshContentId || entry.meshId || entry.mesh || null
-      };
-    } else {
-      result[key] = { textureId: null, meshContentId: null };
-    }
-  }
-  return result;
-}
-
-app.get('/api/creators-packs', libraryReadLimiter, async (req, res) => {
-  try {
-    const q = cleanText(req.query?.q, 100).toLowerCase();
-    const all = await readCreatorsDb();
-    const enriched = all.map(item => {
-      const review = computeReviewState(item);
-      return { ...item, reviewApproved: review.approved, reviewPercent: review.percent };
-    });
-
-    const visible = enriched.filter(item => {
-      if (!item.reviewApproved) return false;
-      const matchesQ = !q ||
-        String(item.name || '').toLowerCase().includes(q) ||
-        String(item.creator || '').toLowerCase().includes(q) ||
-        (item.tags || []).some(t => String(t).toLowerCase().includes(q));
-      return matchesQ;
-    });
-
-    const activeReviews = enriched
-      .filter(item => !item.reviewApproved)
-      .map(item => ({
-        id: item.id,
-        name: item.name,
-        visibility: item.visibility,
-        percent: item.reviewPercent,
-        reviewEndsAt: item.reviewEndsAt
-      }));
-
-    const cards = visible.map(({ packJson, ...rest }) => rest);
-    res.json({ success: true, total: cards.length, items: cards, activeReviews });
-  } catch (error) {
-    console.error('[CREATORS LIST]', error);
-    res.status(500).json({ error: 'Could not load creators packs.' });
-  }
-});
-
-app.get('/api/creators-packs/review-status', libraryReadLimiter, async (_req, res) => {
-  try {
-    const all = await readCreatorsDb();
-    const activeReviews = all
-      .map(item => ({ item, review: computeReviewState(item) }))
-      .filter(({ review }) => !review.approved)
-      .map(({ item, review }) => ({
-        id: item.id,
-        name: item.name,
-        visibility: item.visibility,
-        percent: review.percent,
-        reviewEndsAt: review.reviewEndsAt
-      }));
-    res.json({ success: true, activeReviews });
-  } catch (error) {
-    res.status(500).json({ error: 'Could not check review status.' });
-  }
-});
-
-app.get('/api/creators-packs/:id', libraryReadLimiter, async (req, res) => {
-  try {
-    const id = String(req.params.id || '');
-    const all = await readCreatorsDb();
-    const found = all.find(x => String(x.id) === id);
-    if (!found) return res.status(404).json({ error: 'Creator pack not found.' });
-    const review = computeReviewState(found);
-    if (!review.approved) return res.status(423).json({ error: 'Pack is still under 60s review.' });
-    res.json({ success: true, item: { ...found, reviewApproved: true, reviewPercent: 100 } });
-  } catch (error) {
-    res.status(500).json({ error: 'Could not load creator pack.' });
-  }
-});
-
-
-const zlib = require('node:zlib');
-
-function decodeBridgePayload(rawInput) {
-  let obj = rawInput;
-  if (typeof rawInput === 'string') {
-    obj = JSON.parse(rawInput.trim());
-  }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    throw new Error('El contenido debe ser un objeto JSON válido.');
-  }
-  // Wrapper de Bridge Duels: { m: null, t: "buffer", zbase64: "KLUv/..." }
-  if (obj.t === 'buffer' && typeof obj.zbase64 === 'string' && obj.zbase64.trim()) {
-    const compressed = Buffer.from(obj.zbase64.trim(), 'base64');
-    if (compressed.length < 4 || compressed[0] !== 0x28 || compressed[1] !== 0xb5 || compressed[2] !== 0x2f || compressed[3] !== 0xfd) {
-      throw new Error('zbase64 no contiene un buffer Zstandard válido.');
-    }
-    if (typeof zlib.zstdDecompressSync !== 'function') {
-      throw new Error('Tu versión de Node.js no incluye zlib.zstdDecompressSync (requiere Node 22.15+).');
-    }
-    const decompressed = zlib.zstdDecompressSync(compressed);
-    const text = decompressed.toString('utf8').trim();
-    const inner = JSON.parse(text);
-    return { parsed: inner, wasCompressed: true };
-  }
-  return { parsed: obj, wasCompressed: false };
-}
-
-app.post('/api/creators-packs/parse', libraryWriteLimiter, express.json({ limit: '6mb' }), (req, res) => {
-  try {
-    const raw = req.body?.rawText ?? req.body?.data;
-    if (!raw) return res.status(400).json({ error: 'Falta el JSON o texto zbase64.' });
-    const { parsed, wasCompressed } = decodeBridgePayload(raw);
-    const extracted = extractBridgeItems(parsed);
-    const matchedItems = Object.values(extracted).filter(x => x && (x.textureId || x.meshContentId)).length;
-    res.json({ success: true, wasCompressed, matchedItems, parsed });
-  } catch (error) {
-    res.status(400).json({ error: error.message || 'No se pudo descomprimir/parsear el JSON.' });
-  }
-});
-
-app.post('/api/creators-packs/preview', libraryWriteLimiter, express.json({ limit: '4mb' }), async (req, res) => {
-  if (previewRenderRunning) {
-    return res.status(429).json({ error: 'Blender preview queue is busy. Try again in a moment.' });
-  }
-  const packJson = req.body?.packJson;
-  if (!packJson || typeof packJson !== 'object') {
-    return res.status(400).json({ error: 'Valid Bridge Duels JSON is required.' });
-  }
-
-  const tmpDir = path.join(DATA_DIR, 'tmp-renders', crypto.randomUUID());
-  previewRenderRunning = true;
-  try {
-    await fsp.mkdir(tmpDir, { recursive: true });
-    const extracted = extractBridgeItems(packJson);
-    const manifestPath = path.join(tmpDir, 'items.json');
-    const out1 = path.join(tmpDir, 'preview_1.png');
-    const out2 = path.join(tmpDir, 'preview_2.png');
-    await fsp.writeFile(manifestPath, JSON.stringify({ items: extracted }, null, 2), 'utf8');
-
-    if (!BLENDER_BLEND_PATH || !fs.existsSync(BLENDER_BLEND_PATH) || !fs.existsSync(BLENDER_SCRIPT_PATH)) {
-      return res.status(503).json({
-        error: 'Blender CLI is not configured on this server. Set BLENDER_BIN and BLENDER_BLEND_PATH.'
-      });
-    }
-
-    await execFileAsync(
-      BLENDER_BIN,
-      [
-        '--background',
-        BLENDER_BLEND_PATH,
-        '--python',
-        BLENDER_SCRIPT_PATH,
-        '--',
-        '--manifest',
-        manifestPath,
-        '--out1',
-        out1,
-        '--out2',
-        out2
-      ],
-      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 }
-    );
-
-    const images = [];
-    for (const file of [out1, out2]) {
-      if (fs.existsSync(file)) {
-        const buf = await fsp.readFile(file);
-        images.push(`data:image/png;base64,${buf.toString('base64')}`);
-      }
-    }
-    if (images.length < 2) {
-      return res.status(500).json({ error: 'Blender did not output both transparent renders.' });
-    }
-    res.json({ success: true, images });
-  } catch (error) {
-    console.error('[BLENDER PREVIEW]', error);
-    res.status(500).json({ error: 'Failed to render Blender preview.' });
-  } finally {
-    previewRenderRunning = false;
-    await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
-
-app.post('/api/creators-packs', libraryWriteLimiter, express.json({ limit: '12mb' }), async (req, res) => {
-  try {
-    const body = req.body || {};
-    const parsedJson = body.parsed && typeof body.parsed === 'object' ? body.parsed : null;
-    if (!parsedJson) {
-      return res.status(400).json({ error: 'Bridge Duels JSON is required.' });
-    }
-
-    const id = crypto.randomUUID();
-    const packMediaDir = path.join(CREATORS_DIR, id);
-    await fsp.mkdir(packMediaDir, { recursive: true });
-
-    const rawImages = Array.isArray(body.images) ? body.images.slice(0, 3) : [];
-    const savedImages = [];
-    const generatedImages = [];
-
-    for (let i = 0; i < rawImages.length; i++) {
-      const img = rawImages[i];
-      const fileName = `img_${i + 1}.png`;
-      const absPath = path.join(packMediaDir, fileName);
-      const ok = await saveDataUrlImage(img?.url, absPath);
-      if (ok) {
-        const publicUrl = `/api/creators-packs/${id}/media/${fileName}`;
-        savedImages.push({ name: cleanText(img?.name, 80) || fileName, url: publicUrl, generated: Boolean(img?.generated) });
-        if (img?.generated) generatedImages.push(publicUrl);
-      }
-    }
-
-    const now = Date.now();
-    const entry = {
-      id,
-      name: cleanText(body.name, 80) || 'Untitled Pack',
-      creator: cleanText(body.creator, 60) || 'Anonymous',
-      summary: cleanText(body.summary, 280),
-      description: cleanText(body.description, 2000),
-      resolution: cleanText(body.resolution, 20) || '16x',
-      tags: Array.isArray(body.tags) ? body.tags.map(t => cleanText(t, 24)).filter(Boolean).slice(0, 3) : [],
-      visibility: body.visibility === 'public' ? 'public' : 'private',
-      images: savedImages,
-      generatedImages,
-      packJson: parsedJson,
-      createdAt: now,
-      reviewEndsAt: now + REVIEW_DURATION_MS
-    };
-
-    const all = await readCreatorsDb();
-    all.unshift(entry);
-    await writeCreatorsDb(all.slice(0, 500));
-
-    res.status(201).json({
-      success: true,
-      id,
-      reviewEndsAt: entry.reviewEndsAt,
-      reviewDurationMs: REVIEW_DURATION_MS
-    });
-  } catch (error) {
-    console.error('[CREATORS SAVE]', error);
-    res.status(500).json({ error: 'Could not save creator pack.' });
-  }
-});
-
-app.get('/api/creators-packs/:id/media/:file', libraryReadLimiter, async (req, res) => {
-  const id = String(req.params.id || '').replace(/[^a-zA-Z0-9-]/g, '');
-  const file = path.basename(String(req.params.file || ''));
-  if (!/^img_[1-3]\.png$/.test(file)) return res.status(400).send('Invalid file');
-  const abs = path.join(CREATORS_DIR, id, file);
-  if (!fs.existsSync(abs)) return res.status(404).send('Not found');
-  res.setHeader('Content-Type', 'image/png');
-  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
-  fs.createReadStream(abs).pipe(res);
-});
-
 app.get('/api/library', libraryReadLimiter, async (req, res) => {
   try {
     const data = await libraryStore.listItems({
@@ -492,6 +143,7 @@ app.get('/api/library/:id/json', libraryReadLimiter, async (req, res) => {
   }
 });
 
+// Own JSON parser: the icon data URL is larger than the global 8kb limit.
 app.post('/api/library', libraryWriteLimiter, express.json({ limit: '2mb' }), async (req, res) => {
   const job = jobs.get(String(req.body?.jobId || ''));
   if (!job || job.status !== 'completed' || !job.result) {
@@ -520,6 +172,7 @@ app.post('/api/library', libraryWriteLimiter, express.json({ limit: '2mb' }), as
     res.status(500).json({ error: 'Could not save this pack to the library.' });
   }
 });
+// ---------------------------------------------------------------------------
 
 app.use(express.json({ limit: '8kb' }));
 
@@ -581,7 +234,11 @@ function parseRecolorOptions(body) {
     }
   }
 
-  return { hex: hex6, mode, items };
+  return {
+    hex: hex6,
+    mode,
+    items
+  };
 }
 
 let previewQueue = Promise.resolve();
@@ -756,7 +413,9 @@ app.post('/api/portpack', createLimiter, (req, res) => {
                     map.set(p.name, Buffer.from(b64, 'base64'));
                   }
                 }
-                if (map.size > 0) job.skyPreviews = map;
+                if (map.size > 0) {
+                  job.skyPreviews = map;
+                }
               }
             }
           );
@@ -801,10 +460,12 @@ app.get('/api/jobs/:jobId/sky-preview/:skyIndex', async (req, res) => {
   if (!job || job.status !== 'awaiting_sky_selection') {
     return res.status(404).json({ error: 'Sky preview not found.' });
   }
+
   const index = Number(req.params.skyIndex);
   if (!Number.isInteger(index) || index < 0 || index >= job.skyOptions.length) {
     return res.status(404).json({ error: 'Sky preview not found.' });
   }
+
   const skyName = job.skyOptions[index]?.name;
   let preview = null;
   try {
@@ -815,6 +476,7 @@ app.get('/api/jobs/:jobId/sky-preview/:skyIndex', async (req, res) => {
   if (!preview || !Buffer.isBuffer(preview)) {
     return res.status(404).json({ error: 'Sky preview not found.' });
   }
+
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Content-Length', String(preview.length));
@@ -825,10 +487,9 @@ app.get('/api/jobs/:jobId/sky-preview/:skyIndex', async (req, res) => {
 app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.status !== 'awaiting_sky_selection' || typeof job.resolveSkySelection !== 'function') {
-    return res.status(409).json({
-      error: job?.status === 'failed' && job.error ? job.error : 'This job is not waiting for a sky selection.'
-    });
+    return res.status(409).json({ error: job?.status === 'failed' && job.error ? job.error : 'This job is not waiting for a sky selection.' });
   }
+
   if (req.body?.cancel === true) {
     clearTimeout(job.skySelectionTimer);
     job.rejectSkySelection?.(new Error('Sky selection was cancelled.'));
@@ -836,10 +497,12 @@ app.post('/api/jobs/:jobId/sky-selection', (req, res) => {
     job.rejectSkySelection = null;
     return res.json({ success: true, cancelled: true });
   }
+
   const skyName = String(req.body?.skyName || '');
   if (!job.skyOptions.some(option => option.name === skyName)) {
     return res.status(400).json({ error: 'Choose one of the available skies.' });
   }
+
   clearTimeout(job.skySelectionTimer);
   const resolve = job.resolveSkySelection;
   job.resolveSkySelection = null;
