@@ -243,7 +243,7 @@ function injectPickerStyles() {
 .sword-btn.loading::after{content:"";position:absolute;inset:6px;border-radius:50%;border:2px solid rgba(95,216,255,.9);border-top-color:transparent;animation:swordSpin .7s linear infinite}
 @keyframes swordSpin{to{transform:rotate(360deg)}}
 @media (max-width:820px){.sword-picker{bottom:60px}}
-@media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}`;
   document.head.appendChild(st);
 }
 
