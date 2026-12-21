@@ -244,7 +244,6 @@ function injectPickerStyles() {
 @keyframes swordSpin{to{transform:rotate(360deg)}}
 @media (max-width:820px){.sword-picker{bottom:60px}}
 @media (prefers-reduced-motion:reduce){.sword-btn.loading::after{animation:none}}
-@media (max-width:820px){}`;
   document.head.appendChild(st);
 }
 
