@@ -82,4 +82,4 @@ TROUBLESHOOTING
 The conversion engine is adapted from the supplied KodaMesh Discord PortPack source. Test with a small pack first. This package has not been validated against every possible resource pack or Roblox upload response.
 
 
-this is the beta version, the next version going to be 1.0
+this is Oficial version, the next version going to be v1.5
