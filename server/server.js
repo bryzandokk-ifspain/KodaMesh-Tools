@@ -290,6 +290,47 @@ app.get('/api/creators-packs/:id', libraryReadLimiter, async (req, res) => {
   }
 });
 
+
+const zlib = require('node:zlib');
+
+function decodeBridgePayload(rawInput) {
+  let obj = rawInput;
+  if (typeof rawInput === 'string') {
+    obj = JSON.parse(rawInput.trim());
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new Error('El contenido debe ser un objeto JSON válido.');
+  }
+  // Wrapper de Bridge Duels: { m: null, t: "buffer", zbase64: "KLUv/..." }
+  if (obj.t === 'buffer' && typeof obj.zbase64 === 'string' && obj.zbase64.trim()) {
+    const compressed = Buffer.from(obj.zbase64.trim(), 'base64');
+    if (compressed.length < 4 || compressed[0] !== 0x28 || compressed[1] !== 0xb5 || compressed[2] !== 0x2f || compressed[3] !== 0xfd) {
+      throw new Error('zbase64 no contiene un buffer Zstandard válido.');
+    }
+    if (typeof zlib.zstdDecompressSync !== 'function') {
+      throw new Error('Tu versión de Node.js no incluye zlib.zstdDecompressSync (requiere Node 22.15+).');
+    }
+    const decompressed = zlib.zstdDecompressSync(compressed);
+    const text = decompressed.toString('utf8').trim();
+    const inner = JSON.parse(text);
+    return { parsed: inner, wasCompressed: true };
+  }
+  return { parsed: obj, wasCompressed: false };
+}
+
+app.post('/api/creators-packs/parse', libraryWriteLimiter, express.json({ limit: '6mb' }), (req, res) => {
+  try {
+    const raw = req.body?.rawText ?? req.body?.data;
+    if (!raw) return res.status(400).json({ error: 'Falta el JSON o texto zbase64.' });
+    const { parsed, wasCompressed } = decodeBridgePayload(raw);
+    const extracted = extractBridgeItems(parsed);
+    const matchedItems = Object.values(extracted).filter(x => x && (x.textureId || x.meshContentId)).length;
+    res.json({ success: true, wasCompressed, matchedItems, parsed });
+  } catch (error) {
+    res.status(400).json({ error: error.message || 'No se pudo descomprimir/parsear el JSON.' });
+  }
+});
+
 app.post('/api/creators-packs/preview', libraryWriteLimiter, express.json({ limit: '4mb' }), async (req, res) => {
   if (previewRenderRunning) {
     return res.status(429).json({ error: 'Blender preview queue is busy. Try again in a moment.' });
