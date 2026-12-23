@@ -2105,3 +2105,777 @@
  }
  updateButton();
 })();
+
+// ================= UPLOAD WIZARD + CREATOR PACKS =================
+(() => {
+  const config = window.KODAMESH_CONFIG || {};
+  const API_BASE_URL = String(config.API_BASE_URL || "").replace(/\/$/, "");
+  const api = (p) => API_BASE_URL + p;
+  const $ = (id) => document.getElementById(id);
+
+  // Persistent anonymous owner ID so private packs stay visible only to their creator
+  const OWNER_KEY = "kodamesh_owner_id";
+  function getOwnerId() {
+    try {
+      let id = localStorage.getItem(OWNER_KEY);
+      if (!id) {
+        id = (crypto.randomUUID ? crypto.randomUUID() : "km-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10));
+        localStorage.setItem(OWNER_KEY, id);
+      }
+      return id;
+    } catch (_) {
+      return "anon";
+    }
+  }
+  const OWNER_ID = getOwnerId();
+
+  // ---------------- Elements ----------------
+  const navUploadBtn = $("nav-upload-btn");
+  const uploadModal = $("upload-pack-modal");
+  const closeUploadModalBtn = $("close-upload-modal");
+  const stepBtns = Array.from(document.querySelectorAll(".upload-step-btn[data-step]"));
+  const stepPanels = Array.from(document.querySelectorAll(".upload-step-panel[data-step-panel]"));
+  const upBackBtn = $("up-back-btn");
+  const upNextBtn = $("up-next-btn");
+  const upError = $("up-error");
+
+  // Step 0: Upload
+  const upDropzone = $("up-dropzone");
+  const upFileInput = $("up-file-input");
+  const upFileStatus = $("up-file-status");
+
+  // Step 1: Info
+  const upName = $("up-name");
+  const upCreator = $("up-creator");
+  const upSummary = $("up-summary");
+  const upSummaryCount = $("up-summary-count");
+  const upDescription = $("up-description");
+
+  // Step 2: Details
+  const upResolution = $("up-resolution");
+  const upTagsInput = $("up-tags-input");
+  const upTagsCount = $("up-tags-count");
+  const upSelectedTags = $("up-selected-tags");
+  const upTagSuggestions = $("up-tag-suggestions");
+
+  // Step 3: Images (max 3)
+  const upImagesDropzone = $("up-images-dropzone");
+  const upImagesInput = $("up-images-input");
+  const upImagesCount = $("up-images-count");
+  const upImagesGrid = $("up-images-grid");
+
+  // Step 4: Visibility
+  const upVisCards = Array.from(document.querySelectorAll(".up-vis-card[data-visibility]"));
+
+  // Library tabs
+  const tabHistory = $("library-tab-history");
+  const tabCreators = $("library-tab-creators");
+  const libraryHeadingTitle = $("library-heading-title");
+  const libraryList = $("library-list");
+  const librarySearch = $("library-search");
+  const creatorPacksGrid = $("creator-packs-grid");
+
+  // Detail modal
+  const cpModal = $("creator-pack-modal");
+  const closeCpModalBtn = $("close-creator-pack-modal");
+  const cpCover = $("cp-detail-cover");
+  const cpGallery = $("cp-detail-gallery");
+  const cpRes = $("cp-detail-res");
+  const cpVis = $("cp-detail-vis");
+  const cpTitle = $("cp-modal-title");
+  const cpCreator = $("cp-detail-creator");
+  const cpSummary = $("cp-detail-summary");
+  const cpTags = $("cp-detail-tags");
+  const cpDescription = $("cp-detail-description");
+  const cpCopyBtn = $("cp-detail-copy-btn");
+
+  // ---------------- State ----------------
+  let currentStep = 0;
+  let activeLibraryTab = "history"; // "history" | "creators"
+  let parsedState = {
+    fileName: "",
+    rawText: "",
+    objectCount: 0,
+    valid: false
+  };
+  let tags = [];
+  let images = []; // array of dataURLs (max 3, index 0 = cover thumbnail)
+  let visibility = "private";
+  let dragImageIdx = null;
+  let activeDetailPack = null;
+  let creatorSearchTimer = null;
+
+  function showError(msg) {
+    if (!upError) return;
+    if (!msg) {
+      upError.textContent = "";
+      upError.classList.add("hidden");
+      return;
+    }
+    upError.textContent = msg;
+    upError.classList.remove("hidden");
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ---------------- BridgeDuels zbase64 (Zstandard) Validator ----------------
+  function base64ToUint8(b64) {
+    const clean = String(b64 || "").replace(/\s+/g, "");
+    const bin = atob(clean);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function countObjectsInParsed(data) {
+    if (Array.isArray(data)) return data.length;
+    if (data && typeof data === "object") {
+      if (Array.isArray(data.objects)) return data.objects.length;
+      if (Array.isArray(data.items)) return data.items.length;
+      if (Array.isArray(data.assets)) return data.assets.length;
+      return Object.keys(data).length;
+    }
+    return 0;
+  }
+
+  async function validateBridgeDuelsFile(file) {
+    if (!file) throw new Error("Choose a .txt, .md, or .json file.");
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".txt") && !lower.endsWith(".md") && !lower.endsWith(".json")) {
+      throw new Error("Invalid format. Only .txt, .md, or .json files are allowed.");
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error("File is too large (max 15 MB).");
+    }
+
+    const rawText = (await file.text()).trim();
+    if (!rawText) throw new Error("The file is empty.");
+
+    let obj;
+    try {
+      obj = JSON.parse(rawText);
+    } catch (_) {
+      throw new Error("The file does not contain valid JSON.");
+    }
+
+    // Must be BridgeDuels compressed buffer format: { m: null, t: "buffer", zbase64: "..." }
+    if (obj && obj.t === "buffer" && typeof obj.zbase64 === "string" && obj.zbase64.length > 0) {
+      const compressed = base64ToUint8(obj.zbase64);
+      // Verify Zstandard magic header (28 b5 2f fd) or try fzstd directly
+      if (!window.fzstd || typeof window.fzstd.decompress !== "function") {
+        // Fallback: server will verify zstd if CDN failed
+        return { fileName: file.name, rawText, objectCount: 0, note: "BridgeDuels buffer detected (server will verify)." };
+      }
+      let decompressedBytes;
+      try {
+        decompressedBytes = window.fzstd.decompress(compressed);
+      } catch (err) {
+        throw new Error("Could not decompress zbase64 payload. Make sure it is a valid BridgeDuels JSON.");
+      }
+      const decodedText = new TextDecoder("utf-8", { fatal: false }).decode(decompressedBytes);
+      let inner;
+      try {
+        inner = JSON.parse(decodedText);
+      } catch (_) {
+        // Sometimes decoded payload starts with or contains JSON; still accept if non-empty
+        const start = decodedText.indexOf("{");
+        const arrStart = decodedText.indexOf("[");
+        const idx = start === -1 ? arrStart : (arrStart === -1 ? start : Math.min(start, arrStart));
+        if (idx >= 0) {
+          try {
+            inner = JSON.parse(decodedText.slice(idx));
+          } catch (__) {
+            inner = null;
+          }
+        }
+      }
+      const count = inner ? countObjectsInParsed(inner) : (decodedText.match(/"[^"]+"\s*:/g) || []).length;
+      if (count <= 0) {
+        throw new Error("No BridgeDuels objects were found after decompressing zbase64.");
+      }
+      return {
+        fileName: file.name,
+        rawText,
+        objectCount: count,
+        note: `Valid BridgeDuels pack · ${count} object(s) detected.`
+      };
+    }
+
+    throw new Error('This file is not a BridgeDuels JSON (expected {"t":"buffer","zbase64":"..."}).');
+  }
+
+  async function handlePackFile(file) {
+    showError("");
+    if (upFileStatus) upFileStatus.classList.add("hidden");
+    parsedState = { fileName: "", rawText: "", objectCount: 0, valid: false };
+    try {
+      const info = await validateBridgeDuelsFile(file);
+      parsedState = {
+        fileName: info.fileName,
+        rawText: info.rawText,
+        objectCount: info.objectCount,
+        valid: true
+      };
+      if (upFileStatus) {
+        upFileStatus.textContent = `${info.fileName} — ${info.note}`;
+        upFileStatus.classList.remove("hidden");
+      }
+      if (upName && !upName.value.trim()) {
+        upName.value = info.fileName.replace(/\.(txt|md|json)$/i, "").slice(0, 80);
+      }
+    } catch (err) {
+      showError(err?.message || "Invalid file.");
+    }
+  }
+
+  // ---------------- Tags (max 5) ----------------
+  function renderTags() {
+    if (upTagsCount) upTagsCount.textContent = `${tags.length}/5`;
+    if (upSelectedTags) {
+      upSelectedTags.replaceChildren();
+      upSelectedTags.classList.toggle("hidden", tags.length === 0);
+      for (const t of tags) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "up-tag-chip selected";
+        chip.textContent = `${t} ×`;
+        chip.addEventListener("click", () => {
+          tags = tags.filter((x) => x !== t);
+          renderTags();
+        });
+        upSelectedTags.appendChild(chip);
+      }
+    }
+    if (upTagSuggestions) {
+      upTagSuggestions.querySelectorAll("[data-tag]").forEach((btn) => {
+        btn.classList.toggle("selected", tags.includes(btn.dataset.tag));
+      });
+    }
+  }
+
+  function addTag(raw) {
+    const clean = String(raw || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24);
+    if (!clean || tags.includes(clean)) return;
+    if (tags.length >= 5) {
+      showError("Maximum 5 tags allowed.");
+      return;
+    }
+    showError("");
+    tags.push(clean);
+    renderTags();
+  }
+
+  // ---------------- Images (max 3, drag-to-reorder) ----------------
+  function readImageAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          // Resize to keep uploads fast & compact (max 1280px wide)
+          const maxW = 1280;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = () => reject(new Error("Could not read image."));
+        img.src = reader.result;
+      };
+      reader.onerror = () => reject(new Error("Could not load image file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addImageFiles(fileList) {
+    showError("");
+    const arr = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+    if (!arr.length) return;
+    for (const file of arr) {
+      if (images.length >= 3) {
+        showError("You can upload a maximum of 3 images.");
+        break;
+      }
+      try {
+        const url = await readImageAsDataUrl(file);
+        images.push(url);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+    renderImages();
+  }
+
+  function renderImages() {
+    if (upImagesCount) upImagesCount.textContent = `(${images.length}/3)`;
+    if (!upImagesGrid) return;
+    upImagesGrid.replaceChildren();
+    images.forEach((src, idx) => {
+      const item = document.createElement("div");
+      item.className = "up-img-item";
+      item.draggable = true;
+
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = `Pack image ${idx + 1}`;
+      item.appendChild(img);
+
+      if (idx === 0) {
+        const badge = document.createElement("span");
+        badge.className = "up-img-badge";
+        badge.textContent = "Thumbnail";
+        item.appendChild(badge);
+      }
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "up-img-remove";
+      removeBtn.textContent = "×";
+      removeBtn.setAttribute("aria-label", "Remove image");
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        images.splice(idx, 1);
+        renderImages();
+      });
+      item.appendChild(removeBtn);
+
+      item.addEventListener("dragstart", () => {
+        dragImageIdx = idx;
+        item.classList.add("dragging");
+      });
+      item.addEventListener("dragend", () => {
+        dragImageIdx = null;
+        item.classList.remove("dragging");
+      });
+      item.addEventListener("dragover", (e) => e.preventDefault());
+      item.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (dragImageIdx === null || dragImageIdx === idx) return;
+        const [moved] = images.splice(dragImageIdx, 1);
+        images.splice(idx, 0, moved);
+        renderImages();
+      });
+
+      upImagesGrid.appendChild(item);
+    });
+  }
+
+  // ---------------- Wizard Navigation ----------------
+  function setStep(step) {
+    currentStep = Math.max(0, Math.min(4, step));
+    showError("");
+    stepPanels.forEach((panel) => {
+      panel.classList.toggle("hidden", Number(panel.dataset.stepPanel) !== currentStep);
+    });
+    stepBtns.forEach((btn) => {
+      const s = Number(btn.dataset.step);
+      btn.classList.toggle("active", s === currentStep);
+      btn.classList.toggle("done", s < currentStep);
+    });
+    if (upBackBtn) upBackBtn.classList.toggle("hidden", currentStep === 0);
+    if (upNextBtn) {
+      if (currentStep === 4) {
+        upNextBtn.textContent = visibility === "public" ? "Publish pack" : "Save draft";
+      } else {
+        upNextBtn.textContent = "Next";
+      }
+    }
+  }
+
+  function openUploadModal() {
+    if (!uploadModal) return;
+    uploadModal.classList.remove("hidden");
+    setStep(0);
+  }
+
+  function resetUploadModal() {
+    parsedState = { fileName: "", rawText: "", objectCount: 0, valid: false };
+    tags = [];
+    images = [];
+    visibility = "private";
+    if (upFileInput) upFileInput.value = "";
+    if (upFileStatus) { upFileStatus.textContent = ""; upFileStatus.classList.add("hidden"); }
+    if (upName) upName.value = "";
+    if (upCreator) upCreator.value = "";
+    if (upSummary) upSummary.value = "";
+    if (upSummaryCount) upSummaryCount.textContent = "0/280";
+    if (upDescription) upDescription.value = "";
+    if (upResolution) upResolution.value = "16x";
+    if (upTagsInput) upTagsInput.value = "";
+    upVisCards.forEach((c) => c.classList.toggle("selected", c.dataset.visibility === "private"));
+    renderTags();
+    renderImages();
+    setStep(0);
+  }
+
+  function closeUploadModal() {
+    if (uploadModal) uploadModal.classList.add("hidden");
+  }
+
+  function validateStep(step) {
+    if (step === 0 && !parsedState.valid) {
+      showError("Please upload a valid BridgeDuels .txt, .md, or .json file first.");
+      return false;
+    }
+    if (step === 1) {
+      if (!String(upName?.value || "").trim()) {
+        showError("Please enter a pack name.");
+        return false;
+      }
+      if (!String(upCreator?.value || "").trim()) {
+        showError("Please enter your packer name.");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function submitCreatorPack() {
+    if (!validateStep(0) || !validateStep(1)) return;
+    if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
+      showError("API_BASE_URL is not configured in js/config.js.");
+      return;
+    }
+
+    if (upNextBtn) {
+      upNextBtn.disabled = true;
+      upNextBtn.textContent = "Saving...";
+    }
+    showError("");
+
+    try {
+      const payload = {
+        ownerId: OWNER_ID,
+        name: String(upName?.value || "").trim(),
+        creator: String(upCreator?.value || "").trim(),
+        summary: String(upSummary?.value || "").trim(),
+        description: String(upDescription?.value || "").trim(),
+        resolution: String(upResolution?.value || "16x"),
+        tags,
+        images,
+        visibility,
+        rawJson: parsedState.rawText,
+        objectCount: parsedState.objectCount
+      };
+      const res = await fetch(api("/api/creator-packs"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not save pack.");
+
+      resetUploadModal();
+      closeUploadModal();
+
+      // Switch to Library -> Creator Packs to show the newly uploaded pack
+      if (window.KodaNav && typeof window.KodaNav.switchPage === "function") {
+        window.KodaNav.switchPage("library");
+      }
+      switchLibraryTab("creators");
+    } catch (err) {
+      showError(err?.message || "Could not save pack.");
+    } finally {
+      if (upNextBtn) {
+        upNextBtn.disabled = false;
+        upNextBtn.textContent = visibility === "public" ? "Publish pack" : "Save draft";
+      }
+    }
+  }
+
+  // ---------------- Library: Creator Packs tab ----------------
+  function switchLibraryTab(tab) {
+    activeLibraryTab = tab === "creators" ? "creators" : "history";
+    tabHistory?.classList.toggle("active", activeLibraryTab === "history");
+    tabHistory?.setAttribute("aria-selected", String(activeLibraryTab === "history"));
+    tabCreators?.classList.toggle("active", activeLibraryTab === "creators");
+    tabCreators?.setAttribute("aria-selected", String(activeLibraryTab === "creators"));
+
+    if (libraryHeadingTitle) {
+      libraryHeadingTitle.textContent = activeLibraryTab === "creators" ? "CREATOR PACKS" : "PORT HISTORY";
+    }
+    libraryList?.classList.toggle("hidden", activeLibraryTab !== "history");
+    creatorPacksGrid?.classList.toggle("hidden", activeLibraryTab !== "creators");
+
+    if (activeLibraryTab === "creators") {
+      renderCreatorPacks();
+    }
+  }
+
+  async function renderCreatorPacks() {
+    if (!creatorPacksGrid) return;
+    if (!API_BASE_URL || API_BASE_URL.includes("YOUR-BACKEND")) {
+      creatorPacksGrid.innerHTML = '<div class="library-empty">Configure API_BASE_URL in js/config.js to view Creator Packs.</div>';
+      return;
+    }
+
+    const q = encodeURIComponent(String(librarySearch?.value || "").trim());
+    const owner = encodeURIComponent(OWNER_ID);
+
+    try {
+      const res = await fetch(api(`/api/creator-packs?q=${q}&ownerId=${owner}&limit=60`));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      const items = Array.isArray(data.items) ? data.items : [];
+      creatorPacksGrid.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "library-empty";
+        empty.textContent = q ? "No matching creator packs found." : "No creator packs uploaded yet. Click Upload to share yours!";
+        creatorPacksGrid.appendChild(empty);
+        return;
+      }
+
+      for (const pack of items) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "cp-card";
+
+        if (pack.coverImage) {
+          const img = document.createElement("img");
+          img.className = "cp-card-cover";
+          img.src = pack.coverImage;
+          img.alt = pack.name;
+          card.appendChild(img);
+        } else {
+          const ph = document.createElement("div");
+          ph.className = "cp-card-cover-placeholder";
+          ph.textContent = pack.resolution || "16x";
+          card.appendChild(ph);
+        }
+
+        const body = document.createElement("div");
+        body.className = "cp-card-body";
+
+        const top = document.createElement("div");
+        top.className = "cp-card-top";
+        top.innerHTML = `<span class="cp-card-res">${escapeHtml(pack.resolution || "16x")}</span>` +
+          `<span class="cp-vis-badge ${pack.visibility === "private" ? "private" : "public"}">${pack.visibility === "private" ? "Private" : "Public"}</span>`;
+
+        const title = document.createElement("h3");
+        title.className = "cp-card-title";
+        title.textContent = pack.name;
+
+        const creator = document.createElement("div");
+        creator.className = "cp-card-creator";
+        creator.textContent = `by ${pack.creator}`;
+
+        body.append(top, title, creator);
+
+        if (pack.summary) {
+          const sum = document.createElement("p");
+          sum.className = "cp-card-summary";
+          sum.textContent = pack.summary;
+          body.appendChild(sum);
+        }
+
+        if (Array.isArray(pack.tags) && pack.tags.length) {
+          const tagWrap = document.createElement("div");
+          tagWrap.className = "cp-card-tags";
+          pack.tags.slice(0, 5).forEach((t) => {
+            const span = document.createElement("span");
+            span.className = "cp-card-tag";
+            span.textContent = t;
+            tagWrap.appendChild(span);
+          });
+          body.appendChild(tagWrap);
+        }
+
+        card.appendChild(body);
+        card.addEventListener("click", () => openCreatorPackDetail(pack.id));
+        creatorPacksGrid.appendChild(card);
+      }
+    } catch (_) {
+      creatorPacksGrid.innerHTML = '<div class="library-empty">Could not load Creator Packs. Try again later.</div>';
+    }
+  }
+
+  async function openCreatorPackDetail(id) {
+    if (!cpModal) return;
+    try {
+      const res = await fetch(api(`/api/creator-packs/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(OWNER_ID)}`));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.pack) throw new Error(data.error || "Pack not found.");
+      const p = data.pack;
+      activeDetailPack = p;
+
+      if (cpRes) cpRes.textContent = p.resolution || "16x";
+      if (cpVis) {
+        cpVis.textContent = p.visibility === "private" ? "PRIVATE" : "PUBLIC";
+        cpVis.className = `cp-vis-badge ${p.visibility === "private" ? "private" : "public"}`;
+      }
+      if (cpTitle) cpTitle.textContent = p.name;
+      if (cpCreator) cpCreator.textContent = `by ${p.creator}`;
+      if (cpSummary) cpSummary.textContent = p.summary || "";
+      if (cpDescription) {
+        cpDescription.textContent = p.description || "No description provided.";
+        cpDescription.classList.toggle("hidden", !p.description);
+      }
+      if (cpTags) {
+        cpTags.replaceChildren();
+        (p.tags || []).forEach((t) => {
+          const span = document.createElement("span");
+          span.className = "cp-card-tag";
+          span.textContent = t;
+          cpTags.appendChild(span);
+        });
+      }
+
+      const imgs = Array.isArray(p.images) ? p.images : [];
+      if (cpCover) {
+        if (imgs.length) {
+          cpCover.src = imgs[0];
+          cpCover.classList.remove("hidden");
+        } else {
+          cpCover.classList.add("hidden");
+        }
+      }
+      if (cpGallery) {
+        cpGallery.replaceChildren();
+        if (imgs.length > 1) {
+          imgs.forEach((src, i) => {
+            const thumb = document.createElement("img");
+            thumb.src = src;
+            thumb.alt = `Preview ${i + 1}`;
+            if (i === 0) thumb.classList.add("active");
+            thumb.addEventListener("click", () => {
+              if (cpCover) cpCover.src = src;
+              cpGallery.querySelectorAll("img").forEach((el) => el.classList.remove("active"));
+              thumb.classList.add("active");
+            });
+            cpGallery.appendChild(thumb);
+          });
+        }
+      }
+
+      if (cpCopyBtn) cpCopyBtn.textContent = "Copy JSON";
+      cpModal.classList.remove("hidden");
+    } catch (err) {
+      alert(err?.message || "Could not open pack.");
+    }
+  }
+
+  // ---------------- Event Bindings ----------------
+  navUploadBtn?.addEventListener("click", openUploadModal);
+  closeUploadModalBtn?.addEventListener("click", closeUploadModal);
+  uploadModal?.addEventListener("click", (e) => {
+    if (e.target === uploadModal) closeUploadModal();
+  });
+
+  stepBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetStep = Number(btn.dataset.step);
+      if (targetStep <= currentStep || validateStep(currentStep)) {
+        setStep(targetStep);
+      }
+    });
+  });
+
+  upBackBtn?.addEventListener("click", () => setStep(currentStep - 1));
+  upNextBtn?.addEventListener("click", () => {
+    if (currentStep < 4) {
+      if (validateStep(currentStep)) setStep(currentStep + 1);
+    } else {
+      submitCreatorPack();
+    }
+  });
+
+  // Step 0 file drop/select
+  upDropzone?.addEventListener("click", () => upFileInput?.click());
+  upDropzone?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); upFileInput?.click(); }
+  });
+  upFileInput?.addEventListener("change", (e) => handlePackFile(e.target.files?.[0]));
+  ["dragenter", "dragover"].forEach((ev) => upDropzone?.addEventListener(ev, (e) => { e.preventDefault(); upDropzone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => upDropzone?.addEventListener(ev, (e) => { e.preventDefault(); upDropzone.classList.remove("dragover"); }));
+  upDropzone?.addEventListener("drop", (e) => handlePackFile(e.dataTransfer?.files?.[0]));
+
+  // Step 1 summary counter
+  upSummary?.addEventListener("input", () => {
+    if (upSummaryCount) upSummaryCount.textContent = `${upSummary.value.length}/280`;
+  });
+
+  // Step 2 tags
+  upTagsInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addTag(upTagsInput.value);
+      upTagsInput.value = "";
+    }
+  });
+  upTagSuggestions?.querySelectorAll("[data-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => addTag(btn.dataset.tag));
+  });
+
+  // Step 3 images
+  upImagesDropzone?.addEventListener("click", () => upImagesInput?.click());
+  upImagesDropzone?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); upImagesInput?.click(); }
+  });
+  upImagesInput?.addEventListener("change", (e) => {
+    addImageFiles(e.target.files);
+    upImagesInput.value = "";
+  });
+  ["dragenter", "dragover"].forEach((ev) => upImagesDropzone?.addEventListener(ev, (e) => { e.preventDefault(); upImagesDropzone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => upImagesDropzone?.addEventListener(ev, (e) => { e.preventDefault(); upImagesDropzone.classList.remove("dragover"); }));
+  upImagesDropzone?.addEventListener("drop", (e) => addImageFiles(e.dataTransfer?.files));
+
+  // Step 4 visibility
+  upVisCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      visibility = card.dataset.visibility === "public" ? "public" : "private";
+      upVisCards.forEach((c) => c.classList.toggle("selected", c === card));
+      if (currentStep === 4 && upNextBtn) {
+        upNextBtn.textContent = visibility === "public" ? "Publish pack" : "Save draft";
+      }
+    });
+  });
+
+  // Library tabs & search
+  tabHistory?.addEventListener("click", () => switchLibraryTab("history"));
+  tabCreators?.addEventListener("click", () => switchLibraryTab("creators"));
+  librarySearch?.addEventListener("input", () => {
+    if (activeLibraryTab !== "creators") return;
+    clearTimeout(creatorSearchTimer);
+    creatorSearchTimer = setTimeout(renderCreatorPacks, 250);
+  });
+
+  // Detail modal
+  closeCpModalBtn?.addEventListener("click", () => cpModal?.classList.add("hidden"));
+  cpModal?.addEventListener("click", (e) => {
+    if (e.target === cpModal) cpModal.classList.add("hidden");
+  });
+  cpCopyBtn?.addEventListener("click", async () => {
+    if (!activeDetailPack?.rawJson) return;
+    try {
+      await navigator.clipboard.writeText(activeDetailPack.rawJson);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = activeDetailPack.rawJson;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    cpCopyBtn.textContent = "Copied!";
+    setTimeout(() => { cpCopyBtn.textContent = "Copy JSON"; }, 1400);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (cpModal && !cpModal.classList.contains("hidden")) cpModal.classList.add("hidden");
+      else if (uploadModal && !uploadModal.classList.contains("hidden")) closeUploadModal();
+    }
+  });
+})();
