@@ -1,464 +1,711 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#05070b">
-  <meta name="description" content="KodaMesh tools for bd, This page is OUTDATED, if BD comes back to life let me know on Discord and I'll see, THERE WILL BE NO MORE UPDATES">
-  <title>KodaMesh — Tools</title>
-
-  <!-- Open Graph (Discord, WhatsApp, Telegram, etc.) -->
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://kodamesh.qd.je/">
-  <meta property="og:title" content="KodaMesh — Tools">
-  <meta property="og:description" content="KodaMesh PortPack">
-  <meta property="og:image" content="https://kodamesh.qd.je/assets/banner.png">
-  <meta property="og:image:secure_url" content="https://kodamesh.qd.je/assets/banner.png">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-
-  <!-- Twitter / Discord Large Embed -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="KodaMesh — Tools">
-  <meta name="twitter:description" content="KodaMesh PortPack">
-  <meta name="twitter:image" content="https://kodamesh.qd.je/assets/banner.png">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
-  <link rel="preload" href="assets/fonts/MinecraftBold-nMK1.otf" as="font" type="font/otf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=dark-3">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KodaMesh PortPack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-<div class="ambient ambient-one"></div>
-<div class="ambient ambient-two"></div>
-<header class="topbar"><a class="wordmark logo-link" href="#" data-goto="landing" aria-label="KodaMesh"> <img src="assets/kodamesh-logo.webp" alt="KodaMesh" /> </a><nav class="navigation" aria-label="Main navigation"><button class="nav-button" type="button" data-page="home">Home</button>
-<div class="studio-nav-wrap" id="studio-nav-wrap"><button class="nav-button studio-nav-trigger" id="studio-nav-toggle" type="button" aria-expanded="false" aria-haspopup="menu"> <span>Tools</span> <span class="studio-caret" aria-hidden="true">▾</span> </button>
-<div class="studio-dropdown hidden" id="studio-dropdown" role="menu"><button class="studio-dropdown-item" type="button" data-tool-page="recolor" role="menuitem">Recolor</button> <button class="studio-dropdown-item" type="button" data-tool-page="overlay" role="menuitem">Overlay</button> <button class="studio-dropdown-item" type="button" data-studio-mode="texture" role="menuitem">Studio · Texture Creator</button> <button class="studio-dropdown-item" type="button" data-studio-mode="mesh" role="menuitem">Studio · Mesh Creator</button></div>
-</div>
-</nav><button class="nav-search" id="nav-search" type="button" aria-label="Search library"> <svg viewbox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg> <span>Search packs</span><kbd>Ctrl K</kbd> </button> <button class="nav-upload" id="nav-upload-btn" type="button" title="Upload a pack"> <svg viewbox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg> Upload </button></header><main class="landing-layout" id="landing-layout" aria-label="Home">
-<div class="hero-light" aria-hidden="true"></div>
-<canvas id="hero-canvas" aria-hidden="true"></canvas>
-<div class="hero-copy">
-<h1>BridgeDuels texture packs.<br /><span>Try one on.</span></h1>
-<div class="hero-actions"><label class="hero-search"> <svg viewbox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg> <input id="hero-search" type="search" placeholder="Search packs or creators" autocomplete="off" /> </label> <button class="hero-browse" id="hero-browse" type="button">Browse packs <span>→</span></button></div>
-</div>
-<span class="hero-tag tag-a">Recolor</span> <span class="hero-tag tag-b">Overlay</span> <span class="hero-tag tag-c">Studio</span> <span class="hero-tag tag-d">1.8.9 → BridgeDuels</span></main><main class="layout hidden" id="home-layout">
-<aside class="brand-panel">
-<div class="logo-wrap"><img src="assets/kodamesh-logo.webp" alt="KodaMesh crystal logo" /></div>
-<div class="brand-copy"></div>
-<div class="brand-foot"><span class="mini-line"></span>Oficial Kodamesh</div>
-</aside>
-<section class="workspace" aria-labelledby="workspace-title">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Home / 01</p>
-<p class="section-subtitle">Minecraft 1.8.9 [.zip] to a BridgeDuels TexturePack</p>
-</div>
-<div></div>
-</div>
-<div class="dropzone" id="dropzone" role="button" aria-label="Choose a ZIP resource pack" tabindex="0"><input id="file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3 id="drop-title">Drop your pack here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="file-name">resource-pack.zip</strong> <span id="file-meta">0 MB · Ready to validate</span></div>
-<button class="remove-file" id="remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="action-row">
-<div class="privacy-note"></div>
-<button class="primary-button" id="port-button" type="button" disabled="disabled"> <span>UPLOAD</span><span class="button-arrow">↗</span> </button></div>
-<div class="notice hidden" id="notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="progress-label">1%</span> <span id="progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="PortPack progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
-<div class="terminal-progress-fill" id="progress-fill"></div>
-</div>
-<div class="terminal-output" id="terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="recolor-layout hidden" id="recolor-layout">
-<section class="recolor-workspace" aria-labelledby="recolor-heading">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Recolor / 02</p>
-<h2 id="recolor-heading">Recolor Pack</h2>
-<p class="section-subtitle">Select items, color mode and HEX color to recolor and build BridgeDuels JSONs</p>
-</div>
-</div>
-<div class="dropzone recolor-dropzone" id="recolor-dropzone" role="button" aria-label="Choose a ZIP resource pack for Recolor" tabindex="0"><input id="recolor-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3>Choose a file or drop it here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="recolor-browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="recolor-file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="recolor-file-name">resource-pack.zip</strong> <span id="recolor-file-meta">0 MB · ZIP file selected</span></div>
-<button class="remove-file" id="recolor-remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="recolor-controls-row">
-<div class="recolor-mode-wrap"><button class="recolor-mode-trigger" id="recolor-mode-toggle" type="button" aria-expanded="false"> <span id="recolor-mode-label">Tint</span> <span class="recolor-chevron" id="recolor-mode-chevron">&lt;</span> </button>
-<div class="recolor-mode-menu hidden" id="recolor-mode-menu" role="menu"><button class="recolor-mode-option" type="button" data-mode="tint">Tint</button> <button class="recolor-mode-option" type="button" data-mode="accent_shift">Accent shift</button></div>
-</div>
-<label class="recolor-color-box" for="recolor-color-picker" title="Pick recolor HEX color"> <span class="recolor-hex-text" id="recolor-hex-text">#ffffff</span> <input class="recolor-color-input" id="recolor-color-picker" type="color" value="#ffffff" aria-label="Recolor HEX color" /> <span class="recolor-swatch" id="recolor-swatch" style="background: #ffffff;"></span> </label></div>
-<div class="recolor-settings-box"><button class="recolor-settings-toggle" id="recolor-settings-toggle" type="button" aria-expanded="false"> <span class="recolor-settings-left"> <span class="recolor-settings-icon" aria-hidden="true">☰</span> <span>Settings</span> <span class="recolor-selected-count" id="recolor-selected-count">(25/25)</span> </span> <span class="recolor-chevron" id="recolor-settings-chevron">&lt;</span> </button>
-<div class="recolor-items-panel hidden" id="recolor-items-panel">
-<div class="recolor-items-toolbar"><button class="recolor-mini-btn" id="recolor-select-all" type="button">Select all</button> <button class="recolor-mini-btn" id="recolor-clear-all" type="button">Clear all</button></div>
-<div class="recolor-items-grid" id="recolor-items-grid"></div>
-</div>
-</div>
-<button class="recolor-submit-button" id="recolor-run-button" type="button" disabled="disabled"> <span class="recolor-palette-icon" aria-hidden="true">🎨</span> <span>Recolor Pack</span> </button>
-<div class="notice hidden" id="recolor-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="recolor-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="recolor-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="recolor-progress-label">1%</span> <span id="recolor-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Recolor progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="recolor-progress-track">
-<div class="terminal-progress-fill" id="recolor-progress-fill"></div>
-</div>
-<div class="terminal-output" id="recolor-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="recolor-layout hidden" id="overlay-layout">
-<section class="recolor-workspace" aria-labelledby="overlay-heading">
-<div class="section-heading">
-<div>
-<p class="eyebrow">Overlay / 03</p>
-<h2 id="overlay-heading">Overlay Pack</h2>
-<p class="section-subtitle">Choose Sky or Blocks overlay and upload your Minecraft 1.8.9 [.zip]</p>
-</div>
-</div>
-<div class="dropzone recolor-dropzone" id="overlay-dropzone" role="button" aria-label="Choose a ZIP resource pack for Overlay" tabindex="0"><input id="overlay-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden="" />
-<div class="upload-symbol" aria-hidden="true"><svg viewbox="0 0 48 48" fill="none"> <path d="M24 32V9m0 0-8 8m8-8 8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M9 29v8.5A3.5 3.5 0 0 0 12.5 41h23a3.5 3.5 0 0 0 3.5-3.5V29" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path> </svg></div>
-<h3>Choose a file or drop it here</h3>
-<p class="drop-hint">ZIP files only <span>·</span> up to 100 MB</p>
-<button class="browse-button" id="overlay-browse-button" type="button">Browse files</button></div>
-<div class="file-card hidden" id="overlay-file-card">
-<div class="file-icon">ZIP</div>
-<div class="file-info"><strong id="overlay-file-name">resource-pack.zip</strong> <span id="overlay-file-meta">0 MB · ZIP file selected</span></div>
-<button class="remove-file" id="overlay-remove-file" type="button" aria-label="Remove selected file">×</button></div>
-<div class="recolor-controls-row">
-<div class="recolor-mode-wrap" style="grid-column: 1 / -1;"><button class="recolor-mode-trigger" id="overlay-mode-toggle" type="button" aria-expanded="false"> <span id="overlay-mode-label">Sky</span> <span class="recolor-chevron" id="overlay-mode-chevron">&lt;</span> </button>
-<div class="recolor-mode-menu hidden" id="overlay-mode-menu" role="menu"><button class="recolor-mode-option selected" type="button" data-overlay-mode="sky">Sky</button> <button class="recolor-mode-option" type="button" data-overlay-mode="blocks">Blocks</button></div>
-</div>
-</div>
-<button class="recolor-submit-button" id="overlay-run-button" type="button" disabled="disabled"> <span>Upload</span><span class="button-arrow">↗</span> </button>
-<div class="notice hidden" id="overlay-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="overlay-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="overlay-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="overlay-progress-label">1%</span> <span id="overlay-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Overlay progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overlay-progress-track">
-<div class="terminal-progress-fill" id="overlay-progress-fill"></div>
-</div>
-<div class="terminal-output" id="overlay-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="studio-layout hidden" id="studio-layout" aria-label="Studio Pixel Editor">
-<section class="studio-workspace">
-<div class="section-heading">
-<div>
-<p class="eyebrow" id="studio-eyebrow">Studio / Mesh Creator</p>
-<h2 id="studio-heading">Mesh Creator</h2>
-<p class="section-subtitle" id="studio-subtitle">Paint transparent pixel art (16x to 512x) and upload to Roblox</p>
-</div>
-</div>
-<div class="studio-top-bar">
-<div class="studio-top-group"><button class="studio-action-btn" id="studio-import-btn" type="button">Import PNG</button> <input id="studio-png-input" type="file" accept=".png,image/png" hidden="" /> <button class="studio-action-btn" id="studio-download-btn" type="button">Download</button> <button class="studio-action-btn" id="studio-undo-btn" type="button">Undo</button> <button class="studio-action-btn" id="studio-redo-btn" type="button">Redo</button> <button class="studio-action-btn studio-mini-ghost" id="studio-clear-btn" type="button">Clear</button></div>
-<div class="studio-top-group"><label class="studio-select-label" for="studio-grid-size">Grid</label><select class="studio-select" id="studio-grid-size" aria-label="Grid resolution">
-<option value="16" selected="selected">16x16</option>
-<option value="32">32x32</option>
-<option value="64">64x64</option>
-<option value="128">128x128</option>
-<option value="256">256x256</option>
-<option value="512">512x512</option>
-</select><label class="studio-slider-wrap" for="studio-pixel-size"> <span>Pixel Size (<strong id="studio-pixel-size-val">1</strong>)</span> <input id="studio-pixel-size" type="range" min="1" max="8" step="1" value="1" /> </label> <label class="studio-slider-wrap" for="studio-zoom-range"> <span>Zoom (<strong id="studio-zoom-val">100%</strong>)</span> <input id="studio-zoom-range" type="range" min="100" max="400" step="25" value="100" /> </label></div>
-</div>
-<div class="studio-editor-grid">
-<aside class="studio-sidebar">
-<div class="studio-tools-box"><span class="studio-box-title">Tools</span>
-<div class="studio-tools-list"><button class="studio-tool-btn active" type="button" data-studio-tool="pencil" title="Pencil">✏️ Pencil</button> <button class="studio-tool-btn" type="button" data-studio-tool="eraser" title="Eraser">🧹 Eraser</button> <button class="studio-tool-btn" type="button" data-studio-tool="bucket" title="Fill Bucket">🪣 Bucket</button> <button class="studio-tool-btn" type="button" data-studio-tool="eyedropper" title="Eyedropper">💉 Picker</button> <button class="studio-tool-btn" type="button" data-studio-tool="zoom" title="Loupe Zoom">🔍 Zoom</button></div>
-</div>
-<div class="studio-color-box"><span class="studio-box-title">Color &amp; HEX</span> <label class="studio-color-row" for="studio-color-picker"> <span class="studio-color-preview" id="studio-color-preview" style="background: #0f172a;"></span> <input class="studio-color-native" id="studio-color-picker" type="color" value="#0f172a" aria-label="Pick color" /> <span class="studio-color-pick-label">Pick</span> </label>
-<div class="studio-hex-input-wrap"><label for="studio-hex-input">HEX</label> <input class="studio-hex-input" id="studio-hex-input" type="text" maxlength="7" value="#0f172a" spellcheck="false" aria-label="Color HEX code" /></div>
-<div class="studio-palette" id="studio-palette" aria-label="Color palette"></div>
-</div>
-</aside>
-<div class="studio-canvas-column">
-<div class="studio-coords-bar"><span id="studio-coords">X: 0 · Y: 0</span> <span id="studio-res-badge">16x16 cells · Transparent PNG</span></div>
-<div class="studio-viewport" id="studio-viewport">
-<div class="studio-canvas-stage" id="studio-canvas-stage"><canvas id="studio-canvas" width="16" height="16"></canvas></div>
-</div>
-<div class="studio-upload-bar"><button class="primary-button studio-upload-btn" id="studio-upload-btn" type="button"> <span id="studio-upload-label">Upload Mesh</span> <span class="button-arrow">↗</span> </button></div>
-</div>
-</div>
-<div class="notice hidden" id="studio-notice" role="status" aria-live="polite"></div>
-<section class="terminal-panel hidden" id="studio-terminal-panel" aria-live="polite">
-<div class="terminal-heading">
-<div>
-<p class="eyebrow"></p>
-<h2>Terminal</h2>
-</div>
-<span class="terminal-state" id="studio-terminal-state">INITIALIZING</span></div>
-<div class="terminal-progress-label"><span id="studio-progress-label">1%</span> <span id="studio-progress-status">Preparing upload</span></div>
-<div class="terminal-progress-track" role="progressbar" aria-label="Studio upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="studio-progress-track">
-<div class="terminal-progress-fill" id="studio-progress-fill"></div>
-</div>
-<div class="terminal-output" id="studio-terminal-output" role="log" aria-live="polite"></div>
-</section>
-</section>
-</main><main class="library-layout hidden" id="library-layout" aria-label="Library">
-<section class="library-workspace">
-<div class="library-header">
-<div class="library-header-top">
-<div>
-<span class="library-kicker">LIBRARY</span>
-<h2 class="library-title" id="library-heading-title">PORT HISTORY</h2>
-</div>
-<div class="library-tabs" role="tablist" aria-label="Library sections">
-<button class="library-tab-btn active" id="library-tab-history" type="button" role="tab" aria-selected="true">Port History</button>
-<button class="library-tab-btn" id="library-tab-creators" type="button" role="tab" aria-selected="false">Creator Packs</button>
-</div>
-</div>
-<input id="library-search" type="search" class="library-search" placeholder="Search packs or creators" autocomplete="off" /></div>
-<div id="library-list" class="library-list"></div>
-<div id="creator-packs-grid" class="creator-packs-grid hidden"></div>
-</section>
-</main>
+  <header class="topbar">
+    <a class="logo-link" href="#home" data-goto="landing" aria-label="KodaMesh Home">
+      <img src="assets/logo.png" alt="KodaMesh" onerror="this.style.display='none'" />
+    </a>
 
-<!-- Upload Pack Wizard Modal (5 steps) -->
-<div class="results-overlay hidden" id="upload-pack-modal" role="dialog" aria-modal="true" aria-labelledby="upload-wizard-title">
-<section class="upload-wizard-modal">
-<div class="upload-wizard-header">
-<nav class="upload-steps" id="upload-steps" aria-label="Upload steps">
-<button type="button" class="upload-step-btn active" data-step="0">Upload</button>
-<span class="upload-step-sep">›</span>
-<button type="button" class="upload-step-btn" data-step="1">Info</button>
-<span class="upload-step-sep">›</span>
-<button type="button" class="upload-step-btn" data-step="2">Details</button>
-<span class="upload-step-sep">›</span>
-<button type="button" class="upload-step-btn" data-step="3">Images</button>
-<span class="upload-step-sep">›</span>
-<button type="button" class="upload-step-btn" data-step="4">Visibility</button>
-</nav>
-<button class="modal-close upload-wizard-close" id="close-upload-modal" type="button" aria-label="Close upload modal">×</button>
-</div>
-<h2 id="upload-wizard-title" class="sr-only">Upload Creator Pack</h2>
+    <nav class="navigation" aria-label="Primary">
+      <button type="button" class="nav-button active" data-page="landing">Home</button>
 
-<!-- Step 0: Upload -->
-<div class="upload-step-panel" data-step-panel="0">
-<div class="upload-dropzone" id="up-dropzone" role="button" tabindex="0" aria-label="Upload pack file">
-<input id="up-file-input" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" hidden />
-<div class="upload-drop-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
-</div>
-<p class="upload-drop-title">Upload your pack</p>
-<p class="upload-drop-sub">Choose a .txt, .md, or .json file or drop it here</p>
-</div>
-<p class="upload-format-note">Format: .txt, .md, .json</p>
-<div class="upload-file-status hidden" id="up-file-status"></div>
-</div>
+      <div class="studio-nav-wrap">
+        <button type="button" id="studio-nav-toggle" class="nav-button studio-nav-trigger" aria-expanded="false" aria-controls="studio-dropdown">
+          <span>Tools</span>
+          <span class="studio-caret" aria-hidden="true">&#9662;</span>
+        </button>
+        <div id="studio-dropdown" class="studio-dropdown hidden" role="menu">
+          <button type="button" class="studio-dropdown-item" data-tool-page="home" role="menuitem">PortPack</button>
+          <button type="button" class="studio-dropdown-item" data-tool-page="recolor" role="menuitem">Recolor</button>
+          <button type="button" class="studio-dropdown-item" data-tool-page="overlay" role="menuitem">Overlay</button>
+          <button type="button" class="studio-dropdown-item" data-studio-mode="mesh" role="menuitem">Mesh Creator</button>
+          <button type="button" class="studio-dropdown-item" data-studio-mode="texture" role="menuitem">Texture Creator</button>
+        </div>
+      </div>
 
-<!-- Step 1: Info -->
-<div class="upload-step-panel hidden" data-step-panel="1">
-<div class="up-field">
-<label for="up-name">Name</label>
-<input id="up-name" type="text" class="up-input" maxlength="80" placeholder="ZansBlack" />
-</div>
-<div class="up-field">
-<label for="up-creator">Your packer name</label>
-<input id="up-creator" type="text" class="up-input" maxlength="60" placeholder="zansblack" />
-</div>
-<div class="up-field">
-<div class="up-label-row"><label for="up-summary">Summary</label><span class="up-counter" id="up-summary-count">0/280</span></div>
-<input id="up-summary" type="text" class="up-input" maxlength="280" placeholder="A short tagline shown on your pack card." />
-</div>
-<div class="up-field">
-<label for="up-description">Description</label>
-<textarea id="up-description" class="up-textarea" rows="4" maxlength="4000" placeholder="Tell players about your pack..."></textarea>
-</div>
-</div>
+      <button type="button" class="nav-button" data-page="library">Library</button>
+    </nav>
 
-<!-- Step 2: Details -->
-<div class="upload-step-panel hidden" data-step-panel="2">
-<div class="up-field">
-<label for="up-resolution">Resolution</label>
-<select id="up-resolution" class="up-select">
-<option value="16x" selected>16x</option>
-<option value="32x">32x</option>
-<option value="64x">64x</option>
-<option value="128x">128x</option>
-<option value="256x">256x</option>
-<option value="512x">512x</option>
-</select>
-</div>
-<div class="up-field">
-<div class="up-label-row"><label for="up-tags-input">Tags</label><span class="up-counter" id="up-tags-count">0/5</span></div>
-<input id="up-tags-input" type="text" class="up-input" placeholder="spooky, pvp..." />
-<div class="up-selected-tags hidden" id="up-selected-tags"></div>
-<div class="up-tag-suggestions" id="up-tag-suggestions">
-<button type="button" class="up-tag-chip" data-tag="pvp">+ pvp</button>
-<button type="button" class="up-tag-chip" data-tag="bedwars">+ bedwars</button>
-<button type="button" class="up-tag-chip" data-tag="hypixel">+ hypixel</button>
-<button type="button" class="up-tag-chip" data-tag="overlay">+ overlay</button>
-<button type="button" class="up-tag-chip" data-tag="blue">+ blue</button>
-<button type="button" class="up-tag-chip" data-tag="mashup">+ mashup</button>
-</div>
-</div>
-</div>
+    <button type="button" id="nav-search" class="nav-search" aria-label="Search packs">
+      <span>Search packs...</span>
+      <kbd>Ctrl K</kbd>
+    </button>
 
-<!-- Step 3: Images (max 3) -->
-<div class="upload-step-panel hidden" data-step-panel="3">
-<div class="up-images-dropzone" id="up-images-dropzone" role="button" tabindex="0" aria-label="Add pack images">
-<input id="up-images-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-<div class="upload-drop-icon small" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
-</div>
-<p class="upload-drop-title">Add images <span id="up-images-count">(0/3)</span></p>
-<p class="upload-drop-sub">Choose up to 3 images or drop them here. The first one is your cover thumbnail.</p>
-</div>
-<p class="up-images-hint">Click and hold an image to drag it into a new order.</p>
-<div class="up-images-grid" id="up-images-grid"></div>
-</div>
+    <button type="button" id="nav-upload-btn" class="nav-upload" aria-label="Upload BridgeDuels pack">
+      <span>Upload</span>
+    </button>
+  </header>
 
-<!-- Step 4: Visibility -->
-<div class="upload-step-panel hidden" data-step-panel="4">
-<div class="up-vis-list">
-<button type="button" class="up-vis-card selected" data-visibility="private">
-<span class="up-vis-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
-</span>
-<span class="up-vis-text">
-<strong>Private</strong>
-<small>Saved as a draft only you can see.</small>
-</span>
-<span class="up-vis-check" aria-hidden="true">✓</span>
-</button>
-<button type="button" class="up-vis-card" data-visibility="public">
-<span class="up-vis-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-</span>
-<span class="up-vis-text">
-<strong>Public</strong>
-<small>Appears in Creator Packs for everyone.</small>
-</span>
-<span class="up-vis-check" aria-hidden="true">✓</span>
-</button>
-</div>
-</div>
+  <!-- Landing / Hero -->
+  <main id="landing-layout" class="landing-layout">
+    <div class="hero-light" aria-hidden="true"></div>
+    <canvas id="hero-canvas"></canvas>
 
-<div class="notice error hidden" id="up-error" role="alert"></div>
+    <div class="hero-copy">
+      <h1>PORT PACKS TO <span>ROBLOX</span></h1>
+      <div class="hero-actions">
+        <div class="hero-search">
+          <input id="hero-search" type="text" placeholder="Search packs, creators, tags..." autocomplete="off" />
+        </div>
+        <button type="button" id="hero-browse" class="hero-browse">Browse Library</button>
+      </div>
+    </div>
 
-<div class="upload-wizard-footer">
-<button type="button" class="up-back-btn hidden" id="up-back-btn">Back</button>
-<button type="button" class="up-next-btn" id="up-next-btn">Next</button>
-</div>
-</section>
-</div>
+    <div class="hero-tag tag-a">16x - 512x</div>
+    <div class="hero-tag tag-b">BridgeDuels JSON</div>
+    <div class="hero-tag tag-c">Sky &amp; Blocks</div>
+    <div class="hero-tag tag-d">Recolor</div>
+  </main>
 
-<!-- Creator Pack Detail Modal -->
-<div class="results-overlay hidden" id="creator-pack-modal" role="dialog" aria-modal="true" aria-labelledby="cp-modal-title">
-<section class="results-modal creator-pack-detail-modal">
-<button class="modal-close" id="close-creator-pack-modal" type="button" aria-label="Close pack details">×</button>
-<div class="cp-detail-cover-wrap">
-<img id="cp-detail-cover" class="cp-detail-cover hidden" alt="Pack cover" />
-<div id="cp-detail-gallery" class="cp-detail-gallery"></div>
-</div>
-<div class="cp-detail-meta">
-<div class="cp-detail-badges">
-<span class="library-kicker" id="cp-detail-res">16x</span>
-<span class="cp-vis-badge" id="cp-detail-vis">PUBLIC</span>
-</div>
-<h2 id="cp-modal-title" class="cp-detail-title">Pack Name</h2>
-<p class="cp-detail-creator" id="cp-detail-creator">by creator</p>
-<p class="cp-detail-summary" id="cp-detail-summary"></p>
-<div class="cp-detail-tags" id="cp-detail-tags"></div>
-<div class="cp-detail-description" id="cp-detail-description"></div>
-<div class="cp-detail-actions">
-<button type="button" class="copy-button cp-copy-json-btn" id="cp-detail-copy-btn">Copy JSON</button>
-</div>
-</div>
-</section>
-</div>
+  <!-- Home / PortPack -->
+  <section id="home-layout" class="layout hidden" aria-label="PortPack">
+    <aside class="brand-panel">
+      <div class="logo-wrap">
+        <img src="assets/logo.png" alt="KodaMesh" onerror="this.style.display='none'" />
+      </div>
+      <div class="brand-copy">
+        <p class="eyebrow">PORTPACK ENGINE</p>
+        <h1>KODA<span>MESH</span></h1>
+        <p class="brand-description">Convert Minecraft resource packs into Roblox meshes, textures, skyboxes, and BridgeDuels JSON.</p>
+      </div>
+      <div class="brand-foot">
+        <span class="mini-line"></span>
+        <span>ROBLOX CLOUD READY</span>
+      </div>
+    </aside>
 
-<div class="sky-overlay hidden" id="sky-modal" role="dialog" aria-modal="true" aria-labelledby="sky-modal-title">
-<section class="sky-modal">
-<div class="sky-modal-heading">
-<p class="eyebrow"></p>
-<h2 id="sky-modal-title">Choose your sky<span>.</span></h2>
-<p></p>
-</div>
-<div class="sky-options" id="sky-options"></div>
-<p class="sky-modal-note"></p>
-</section>
-</div>
-<div class="results-overlay hidden" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-<section class="results-modal"><button class="modal-close" id="close-results" type="button" aria-label="Close results">×</button>
-<div class="modal-heading">
-<p class="eyebrow"></p>
-<h2 id="modal-title">Pack<span>:</span></h2>
-<p></p>
-</div>
-<div class="modal-result-grid">
-<article class="modal-result-card">
-<div class="modal-card-top"><span class="result-type"></span> <span class="result-status" id="main-state">READY</span></div>
-<textarea class="modal-json-output" id="main-output" spellcheck="false" readonly="readonly"></textarea> <button class="copy-button" id="copy-main" type="button">Copy JSON</button></article>
-</div>
-<p class="modal-footer-note"></p>
-</section>
-</div>
-<div class="results-overlay hidden" id="studio-result-modal" role="dialog" aria-modal="true" aria-labelledby="studio-modal-title">
-<section class="results-modal studio-id-modal"><button class="modal-close" id="close-studio-result" type="button" aria-label="Close Studio results">×</button>
-<div class="modal-heading">
-<p class="eyebrow">Studio</p>
-<h2 id="studio-modal-title">Asset IDs<span>:</span></h2>
-<p id="studio-modal-subtitle">Uploaded to Roblox</p>
-</div>
-<div class="modal-result-grid">
-<article class="modal-result-card">
-<div class="modal-card-top"><span class="result-type">TEXTURE</span> <span class="result-status">READY</span></div>
-<h3>TextureID</h3>
-<input class="studio-id-field" id="studio-texture-id-input" type="text" readonly="readonly" spellcheck="false" /> <button class="copy-button" id="copy-studio-texture-id" type="button">Copy</button></article>
-<article class="modal-result-card hidden" id="studio-mesh-id-card">
-<div class="modal-card-top"><span class="result-type">MESH</span> <span class="result-status">READY</span></div>
-<h3>MeshContentID</h3>
-<input class="studio-id-field" id="studio-mesh-id-input" type="text" readonly="readonly" spellcheck="false" /> <button class="copy-button" id="copy-studio-mesh-id" type="button">Copy</button></article>
-</div>
-</section>
-</div>
-<p>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js"></script>
-<script type="importmap">
-  { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  } }
-  </script>
-<script src="js/config.js"></script>
-</p>
-<!-- Global settings (gear in fixed corner, all interfaces) -->
-<div class="global-settings" id="global-settings">
-<div class="global-settings-popover hidden" id="global-settings-popover" role="dialog" aria-label="Settings"><label class="gs-row" for="overlay-wool-to-clay-toggle"> <span class="gs-label">Change wool to clay</span> <span class="gs-switch"> <input type="checkbox" id="overlay-wool-to-clay-toggle" /> <span class="gs-slider" aria-hidden="true"></span> </span> </label></div>
-<button class="global-settings-btn" id="global-settings-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="global-settings-popover"> <svg viewbox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> </button></div>
-<p>
-<script src="js/app.js?v=dark-3"></script>
-<script type="module" src="js/hero.js"></script>
-</p>
+    <div class="workspace">
+      <div class="section-heading">
+        <div>
+          <h2>PortPack</h2>
+          <p class="section-subtitle">Drop a .zip resource pack to generate textures, meshes, and compressed JSON.</p>
+        </div>
+        <div class="format-pill">
+          <span class="format-dot"></span>
+          <span>ZIP &middot; MAX 100 MB</span>
+        </div>
+      </div>
+
+      <input id="file-input" type="file" accept=".zip,application/zip" class="hidden" />
+
+      <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Upload resource pack ZIP">
+        <div class="upload-symbol" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+        </div>
+        <h3>Drop your resource pack</h3>
+        <p class="drop-hint">Drag and drop or <span>browse</span> your .zip file</p>
+        <button type="button" id="browse-button" class="browse-button">Choose ZIP</button>
+        <p class="drop-footnote">Supports items, wool/clay blocks, crosshair, and 3x2 skyboxes</p>
+      </div>
+
+      <div id="file-card" class="file-card hidden">
+        <div class="file-icon">ZIP</div>
+        <div class="file-info">
+          <strong id="file-name">pack.zip</strong>
+          <span id="file-meta">0 KB</span>
+        </div>
+        <button type="button" id="remove-file" class="remove-file" aria-label="Remove file">&times;</button>
+      </div>
+
+      <div class="action-row">
+        <div class="privacy-note">
+          <span class="shield-mark" aria-hidden="true"></span>
+          <span>Assets are processed on the server and cached for faster repeated ports.</span>
+        </div>
+        <button type="button" id="port-button" class="primary-button" disabled>
+          <span>Upload &amp; PortPack</span>
+          <span class="button-arrow">&rarr;</span>
+        </button>
+      </div>
+
+      <div id="notice" class="notice hidden"></div>
+
+      <div id="terminal-panel" class="terminal-panel hidden">
+        <div class="terminal-heading">
+          <h2>BUILD LOG</h2>
+          <span id="terminal-state" class="terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="progress-status">Preparing upload</span>
+          <span id="progress-label">1%</span>
+        </div>
+        <div id="progress-track" class="terminal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progress-fill" class="terminal-progress-fill"></div>
+        </div>
+        <div id="terminal-output" class="terminal-output"></div>
+      </div>
+
+      <footer class="workspace-footer">
+        <span>KODAMESH STUDIO</span>
+        <span>BRIDGE DUELS COMPATIBLE</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Recolor Tool -->
+  <section id="recolor-layout" class="recolor-layout hidden" aria-label="Recolor">
+    <div class="recolor-workspace">
+      <div class="section-heading">
+        <div>
+          <h2>Recolor</h2>
+          <p class="section-subtitle">Tint selected items and skyboxes before porting to Roblox.</p>
+        </div>
+      </div>
+
+      <input id="recolor-file-input" type="file" accept=".zip,application/zip" class="hidden" />
+
+      <div id="recolor-dropzone" class="dropzone recolor-dropzone" role="button" tabindex="0">
+        <div class="upload-symbol" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+        </div>
+        <h3>Drop a pack to recolor</h3>
+        <p class="drop-hint">Drag and drop or <span>browse</span> your .zip file</p>
+        <button type="button" id="recolor-browse-button" class="browse-button">Choose ZIP</button>
+      </div>
+
+      <div id="recolor-file-card" class="file-card hidden">
+        <div class="file-icon">ZIP</div>
+        <div class="file-info">
+          <strong id="recolor-file-name">pack.zip</strong>
+          <span id="recolor-file-meta">0 KB</span>
+        </div>
+        <button type="button" id="recolor-remove-file" class="remove-file" aria-label="Remove file">&times;</button>
+      </div>
+
+      <div class="recolor-controls-row">
+        <div class="recolor-mode-wrap">
+          <button type="button" id="recolor-mode-toggle" class="recolor-mode-trigger" aria-expanded="false">
+            <span id="recolor-mode-label">Tint</span>
+            <span id="recolor-mode-chevron" class="recolor-chevron">&#9662;</span>
+          </button>
+          <div id="recolor-mode-menu" class="recolor-mode-menu hidden" role="menu">
+            <button type="button" class="recolor-mode-option selected" data-mode="tint">Tint</button>
+            <button type="button" class="recolor-mode-option" data-mode="accent_shift">Accent shift</button>
+          </div>
+        </div>
+
+        <label class="recolor-color-box" for="recolor-color-picker">
+          <span id="recolor-hex-text" class="recolor-hex-text">#ffffff</span>
+          <span id="recolor-swatch" class="recolor-swatch" style="background:#ffffff"></span>
+          <input id="recolor-color-picker" type="color" value="#ffffff" class="recolor-color-input" />
+        </label>
+      </div>
+
+      <div class="recolor-settings-box">
+        <button type="button" id="recolor-settings-toggle" class="recolor-settings-toggle" aria-expanded="false">
+          <span class="recolor-settings-left">
+            <span class="recolor-settings-icon">&#9881;</span>
+            <span>Select items to recolor</span>
+            <span id="recolor-selected-count" class="recolor-selected-count">(0/25)</span>
+          </span>
+          <span id="recolor-settings-chevron" class="recolor-chevron">&#9662;</span>
+        </button>
+
+        <div id="recolor-items-panel" class="recolor-items-panel hidden">
+          <div class="recolor-items-toolbar">
+            <button type="button" id="recolor-select-all" class="recolor-mini-btn">Select all</button>
+            <button type="button" id="recolor-clear-all" class="recolor-mini-btn">Clear all</button>
+          </div>
+          <div id="recolor-items-grid" class="recolor-items-grid"></div>
+        </div>
+      </div>
+
+      <button type="button" id="recolor-run-button" class="recolor-submit-button" disabled>
+        <span>Run Recolor PortPack</span>
+        <span class="button-arrow">&rarr;</span>
+      </button>
+
+      <div id="recolor-notice" class="notice hidden"></div>
+
+      <div id="recolor-terminal-panel" class="terminal-panel hidden">
+        <div class="terminal-heading">
+          <h2>RECOLOR LOG</h2>
+          <span id="recolor-terminal-state" class="terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="recolor-progress-status">Preparing upload</span>
+          <span id="recolor-progress-label">1%</span>
+        </div>
+        <div id="recolor-progress-track" class="terminal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="recolor-progress-fill" class="terminal-progress-fill"></div>
+        </div>
+        <div id="recolor-terminal-output" class="terminal-output"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Overlay Tool -->
+  <section id="overlay-layout" class="recolor-layout hidden" aria-label="Overlay">
+    <div class="recolor-workspace">
+      <div class="section-heading">
+        <div>
+          <h2>Overlay</h2>
+          <p class="section-subtitle">Port only Sky or Blocks overlay JSON from your resource pack.</p>
+        </div>
+      </div>
+
+      <input id="overlay-file-input" type="file" accept=".zip,application/zip" class="hidden" />
+
+      <div id="overlay-dropzone" class="dropzone recolor-dropzone" role="button" tabindex="0">
+        <div class="upload-symbol" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+        </div>
+        <h3>Drop a pack for Overlay</h3>
+        <p class="drop-hint">Drag and drop or <span>browse</span> your .zip file</p>
+        <button type="button" id="overlay-browse-button" class="browse-button">Choose ZIP</button>
+      </div>
+
+      <div id="overlay-file-card" class="file-card hidden">
+        <div class="file-icon">ZIP</div>
+        <div class="file-info">
+          <strong id="overlay-file-name">pack.zip</strong>
+          <span id="overlay-file-meta">0 KB</span>
+        </div>
+        <button type="button" id="overlay-remove-file" class="remove-file" aria-label="Remove file">&times;</button>
+      </div>
+
+      <div class="recolor-controls-row">
+        <div class="recolor-mode-wrap">
+          <button type="button" id="overlay-mode-toggle" class="recolor-mode-trigger" aria-expanded="false">
+            <span id="overlay-mode-label">Sky</span>
+            <span id="overlay-mode-chevron" class="recolor-chevron">&#9662;</span>
+          </button>
+          <div id="overlay-mode-menu" class="recolor-mode-menu hidden" role="menu">
+            <button type="button" class="recolor-mode-option selected" data-overlay-mode="sky">Sky</button>
+            <button type="button" class="recolor-mode-option" data-overlay-mode="blocks">Blocks</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="overlay-run-button" class="recolor-submit-button" disabled>
+        <span>Generate Overlay JSON</span>
+        <span class="button-arrow">&rarr;</span>
+      </button>
+
+      <div id="overlay-notice" class="notice hidden"></div>
+
+      <div id="overlay-terminal-panel" class="terminal-panel hidden">
+        <div class="terminal-heading">
+          <h2>OVERLAY LOG</h2>
+          <span id="overlay-terminal-state" class="terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="overlay-progress-status">Preparing upload</span>
+          <span id="overlay-progress-label">1%</span>
+        </div>
+        <div id="overlay-progress-track" class="terminal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="overlay-progress-fill" class="terminal-progress-fill"></div>
+        </div>
+        <div id="overlay-terminal-output" class="terminal-output"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Studio (Mesh Creator / Texture Creator) -->
+  <section id="studio-layout" class="studio-layout hidden" aria-label="Studio">
+    <div class="studio-workspace">
+      <div class="section-heading">
+        <div>
+          <p id="studio-eyebrow" class="eyebrow">Studio / Mesh Creator</p>
+          <h2 id="studio-heading">Mesh Creator</h2>
+          <p id="studio-subtitle" class="section-subtitle">Paint transparent pixel art (16x to 512x) and upload Mesh + Texture to Roblox</p>
+        </div>
+      </div>
+
+      <div class="studio-top-bar">
+        <div class="studio-top-group">
+          <input id="studio-png-input" type="file" accept=".png,image/png" class="hidden" />
+          <button type="button" id="studio-import-btn" class="studio-action-btn studio-mini-ghost">Import PNG</button>
+          <button type="button" id="studio-download-btn" class="studio-action-btn studio-mini-ghost">Download PNG</button>
+          <button type="button" id="studio-undo-btn" class="studio-action-btn studio-mini-ghost" disabled>Undo</button>
+          <button type="button" id="studio-redo-btn" class="studio-action-btn studio-mini-ghost" disabled>Redo</button>
+          <button type="button" id="studio-clear-btn" class="studio-action-btn studio-mini-ghost">Clear</button>
+        </div>
+
+        <div class="studio-top-group">
+          <label for="studio-grid-size" class="studio-select-label">GRID</label>
+          <select id="studio-grid-size" class="studio-select">
+            <option value="16" selected>16x16</option>
+            <option value="32">32x32</option>
+            <option value="64">64x64</option>
+            <option value="128">128x128</option>
+            <option value="256">256x256</option>
+            <option value="512">512x512</option>
+          </select>
+
+          <label class="studio-slider-wrap">
+            <span>Brush</span>
+            <input id="studio-pixel-size" type="range" min="1" max="8" value="1" />
+            <strong id="studio-pixel-size-val">1</strong>
+          </label>
+
+          <label class="studio-slider-wrap">
+            <span>Zoom</span>
+            <input id="studio-zoom-range" type="range" min="100" max="400" step="25" value="100" />
+            <strong id="studio-zoom-val">100%</strong>
+          </label>
+        </div>
+      </div>
+
+      <div class="studio-editor-grid">
+        <aside class="studio-sidebar">
+          <div class="studio-tools-box">
+            <span class="studio-box-title">TOOLS</span>
+            <div class="studio-tools-list">
+              <button type="button" class="studio-tool-btn active" data-studio-tool="pencil">Pencil</button>
+              <button type="button" class="studio-tool-btn" data-studio-tool="eraser">Eraser</button>
+              <button type="button" class="studio-tool-btn" data-studio-tool="bucket">Fill</button>
+              <button type="button" class="studio-tool-btn" data-studio-tool="eyedropper">Picker</button>
+              <button type="button" class="studio-tool-btn" data-studio-tool="zoom">Zoom</button>
+            </div>
+          </div>
+
+          <div class="studio-color-box">
+            <span class="studio-box-title">COLOR</span>
+            <label class="studio-color-row" for="studio-color-picker">
+              <span id="studio-color-preview" class="studio-color-preview"></span>
+              <span class="studio-color-pick-label">Pick color</span>
+              <input id="studio-color-picker" type="color" value="#0f172a" class="studio-color-native" />
+            </label>
+            <div class="studio-hex-input-wrap">
+              <label for="studio-hex-input">HEX</label>
+              <input id="studio-hex-input" type="text" value="#0f172a" maxlength="7" class="studio-hex-input" />
+            </div>
+            <div id="studio-palette" class="studio-palette"></div>
+          </div>
+        </aside>
+
+        <div class="studio-canvas-column">
+          <div class="studio-coords-bar">
+            <span id="studio-coords">X: 0 &middot; Y: 0</span>
+            <span id="studio-res-badge">16x16 cells &middot; Transparent PNG</span>
+          </div>
+          <div id="studio-viewport" class="studio-viewport">
+            <div id="studio-canvas-stage" class="studio-canvas-stage">
+              <canvas id="studio-canvas"></canvas>
+            </div>
+          </div>
+          <div class="studio-upload-bar">
+            <button type="button" id="studio-upload-btn" class="primary-button">
+              <span id="studio-upload-label">Upload Mesh</span>
+              <span class="button-arrow">&rarr;</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="studio-notice" class="notice hidden"></div>
+
+      <div id="studio-terminal-panel" class="terminal-panel hidden">
+        <div class="terminal-heading">
+          <h2>STUDIO LOG</h2>
+          <span id="studio-terminal-state" class="terminal-state">INITIALIZING</span>
+        </div>
+        <div class="terminal-progress-label">
+          <span id="studio-progress-status">Preparing upload</span>
+          <span id="studio-progress-label">1%</span>
+        </div>
+        <div id="studio-progress-track" class="terminal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="studio-progress-fill" class="terminal-progress-fill"></div>
+        </div>
+        <div id="studio-terminal-output" class="terminal-output"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Library (Port History + Creator Packs) -->
+  <section id="library-layout" class="library-layout hidden" aria-label="Library">
+    <div class="library-workspace">
+      <div class="library-header">
+        <div class="library-header-top">
+          <div>
+            <span class="library-kicker">ARCHIVE</span>
+            <h2 id="library-heading-title" class="library-title">PORT HISTORY</h2>
+          </div>
+          <div class="library-tabs" role="tablist">
+            <button type="button" id="library-tab-history" class="library-tab-btn active" role="tab" aria-selected="true">Port History</button>
+            <button type="button" id="library-tab-creators" class="library-tab-btn" role="tab" aria-selected="false">Creator Packs</button>
+          </div>
+        </div>
+      </div>
+
+      <input id="library-search" type="search" class="library-search" placeholder="Search packs, creators, tags..." autocomplete="off" />
+
+      <div id="library-list" class="library-list"></div>
+      <div id="creator-packs-grid" class="creator-packs-grid hidden"></div>
+    </div>
+  </section>
+
+  <!-- Global Settings Gear & Popover -->
+  <div class="global-settings">
+    <div id="global-settings-popover" class="global-settings-popover hidden" role="dialog" aria-label="Settings">
+      <label class="gs-row" for="overlay-wool-to-clay-toggle">
+        <span class="gs-label">Change wool to clay</span>
+        <span class="gs-switch">
+          <input id="overlay-wool-to-clay-toggle" type="checkbox" />
+          <span class="gs-slider"></span>
+        </span>
+      </label>
+    </div>
+    <button type="button" id="global-settings-btn" class="global-settings-btn" aria-expanded="false" aria-controls="global-settings-popover" aria-label="Settings">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Results Modal -->
+  <div id="results-modal" class="results-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="results-modal-title">
+    <div class="results-modal">
+      <button type="button" id="close-results" class="modal-close" aria-label="Close">&times;</button>
+      <div class="modal-heading">
+        <h2 id="results-modal-title">PORT <span>COMPLETE</span></h2>
+        <p>Copy your compressed BridgeDuels JSON below.</p>
+      </div>
+      <div class="modal-result-grid">
+        <div class="modal-result-card">
+          <div class="modal-card-top">
+            <span>BRIDGEDUELS</span>
+            <span class="result-status">READY</span>
+          </div>
+          <h3>Compressed JSON</h3>
+          <p class="result-description">Paste this directly into your BridgeDuels pack importer.</p>
+          <textarea id="main-output" class="modal-json-output" readonly></textarea>
+          <button type="button" id="copy-main" class="copy-button">Copy JSON</button>
+        </div>
+      </div>
+      <p class="modal-footer-note">Saved automatically to Port History.</p>
+    </div>
+  </div>
+
+  <!-- Sky Selection Modal -->
+  <div id="sky-modal" class="sky-overlay hidden" role="dialog" aria-modal="true">
+    <div class="sky-modal">
+      <div class="sky-modal-heading">
+        <h2>CHOOSE A <span>SKYBOX</span></h2>
+        <p>Multiple sky textures were detected in your pack. Select which one to port.</p>
+      </div>
+      <div id="sky-options" class="sky-options"></div>
+      <p class="sky-modal-note">Previews are loaded locally from your ZIP when available.</p>
+    </div>
+  </div>
+
+  <!-- Studio Result Modal -->
+  <div id="studio-result-modal" class="results-overlay hidden" role="dialog" aria-modal="true">
+    <div class="results-modal">
+      <button type="button" id="close-studio-result" class="modal-close" aria-label="Close">&times;</button>
+      <div class="modal-heading">
+        <h2>STUDIO <span>UPLOADED</span></h2>
+        <p id="studio-modal-subtitle">Asset uploaded to Roblox</p>
+      </div>
+      <div class="modal-result-grid">
+        <div class="modal-result-card">
+          <div class="modal-card-top">
+            <span>TEXTURE</span>
+            <span class="result-status">READY</span>
+          </div>
+          <h3>Texture ID</h3>
+          <input id="studio-texture-id-input" type="text" class="studio-id-field" readonly />
+          <button type="button" id="copy-studio-texture-id" class="copy-button">Copy</button>
+        </div>
+        <div id="studio-mesh-id-card" class="modal-result-card hidden">
+          <div class="modal-card-top">
+            <span>MESH</span>
+            <span class="result-status">READY</span>
+          </div>
+          <h3>MeshContent ID</h3>
+          <input id="studio-mesh-id-input" type="text" class="studio-id-field" readonly />
+          <button type="button" id="copy-studio-mesh-id" class="copy-button">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload BridgeDuels Pack Wizard Modal -->
+  <div id="upload-pack-modal" class="results-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upload-wizard-title">
+    <div class="upload-wizard-modal">
+      <div class="upload-wizard-header">
+        <div id="upload-wizard-title" class="upload-steps" role="tablist">
+          <button type="button" class="upload-step-btn active" data-step="0">Upload</button>
+          <span class="upload-step-sep">&gt;</span>
+          <button type="button" class="upload-step-btn" data-step="1">Info</button>
+          <span class="upload-step-sep">&gt;</span>
+          <button type="button" class="upload-step-btn" data-step="2">Details</button>
+          <span class="upload-step-sep">&gt;</span>
+          <button type="button" class="upload-step-btn" data-step="3">Images</button>
+          <span class="upload-step-sep">&gt;</span>
+          <button type="button" class="upload-step-btn" data-step="4">Visibility</button>
+        </div>
+        <button type="button" id="close-upload-modal" class="modal-close upload-wizard-close" aria-label="Close">&times;</button>
+      </div>
+
+      <!-- Step 0: Upload -->
+      <div class="upload-step-panel" data-step-panel="0">
+        <input id="up-file-input" type="file" accept=".txt,.md,.json,application/json,text/plain,text/markdown" class="hidden" />
+        <div id="up-dropzone" class="upload-dropzone" role="button" tabindex="0">
+          <div class="upload-drop-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+              <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+          </div>
+          <p class="upload-drop-title">Drop your BridgeDuels pack file here</p>
+          <p class="upload-drop-sub">Or click to browse your device</p>
+        </div>
+        <p class="upload-format-note">Only BridgeDuels JSON (.txt, .md, or .json) are allowed</p>
+        <div id="up-file-status" class="upload-file-status hidden"></div>
+      </div>
+
+      <!-- Step 1: Info -->
+      <div class="upload-step-panel hidden" data-step-panel="1">
+        <div class="up-field">
+          <label for="up-name">Pack name *</label>
+          <input id="up-name" type="text" class="up-input" maxlength="80" placeholder="e.g. Lunar 16x" />
+        </div>
+        <div class="up-field">
+          <label for="up-creator">Packer name *</label>
+          <input id="up-creator" type="text" class="up-input" maxlength="50" placeholder="Your creator name" />
+        </div>
+        <div class="up-field">
+          <div class="up-label-row">
+            <label for="up-summary">Summary</label>
+            <span id="up-summary-count" class="up-counter">0/280</span>
+          </div>
+          <input id="up-summary" type="text" class="up-input" maxlength="280" placeholder="Short one-line summary" />
+        </div>
+        <div class="up-field">
+          <label for="up-description">Description</label>
+          <textarea id="up-description" class="up-textarea" rows="4" placeholder="Credits, notes, shaders, sky info..."></textarea>
+        </div>
+      </div>
+
+      <!-- Step 2: Details -->
+      <div class="upload-step-panel hidden" data-step-panel="2">
+        <div class="up-field">
+          <label for="up-resolution">Resolution</label>
+          <select id="up-resolution" class="up-select">
+            <option value="16x" selected>16x</option>
+            <option value="32x">32x</option>
+            <option value="64x">64x</option>
+            <option value="128x">128x</option>
+            <option value="256x">256x</option>
+            <option value="512x">512x</option>
+          </select>
+        </div>
+        <div class="up-field">
+          <div class="up-label-row">
+            <label for="up-tags-input">Tags (press Enter or comma)</label>
+            <span id="up-tags-count" class="up-counter">0/5</span>
+          </div>
+          <input id="up-tags-input" type="text" class="up-input" placeholder="pvp, skywars, bedwars, anime..." />
+          <div id="up-selected-tags" class="up-selected-tags hidden"></div>
+          <div id="up-tag-suggestions" class="up-tag-suggestions">
+            <button type="button" class="up-tag-chip" data-tag="pvp">pvp</button>
+            <button type="button" class="up-tag-chip" data-tag="skywars">skywars</button>
+            <button type="button" class="up-tag-chip" data-tag="bedwars">bedwars</button>
+            <button type="button" class="up-tag-chip" data-tag="bridgeduels">bridgeduels</button>
+            <button type="button" class="up-tag-chip" data-tag="minimal">minimal</button>
+            <button type="button" class="up-tag-chip" data-tag="dark">dark</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Images -->
+      <div class="upload-step-panel hidden" data-step-panel="3">
+        <input id="up-images-input" type="file" accept="image/*" multiple class="hidden" />
+        <div id="up-images-dropzone" class="up-images-dropzone" role="button" tabindex="0">
+          <div class="upload-drop-icon small" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="m21 15-5-5L5 21" />
+            </svg>
+          </div>
+          <p class="upload-drop-title">Add screenshots <span id="up-images-count">(0/3)</span></p>
+          <p class="upload-drop-sub">First image is used as the cover thumbnail</p>
+        </div>
+        <p class="up-images-hint">Drag images to reorder. Up to 3 images allowed.</p>
+        <div id="up-images-grid" class="up-images-grid"></div>
+      </div>
+
+      <!-- Step 4: Visibility -->
+      <div class="upload-step-panel hidden" data-step-panel="4">
+        <div class="up-vis-list">
+          <button type="button" class="up-vis-card selected" data-visibility="private">
+            <span class="up-vis-icon">&#128274;</span>
+            <span class="up-vis-text">
+              <strong>Private</strong>
+              <small>Only visible to you in Creator Packs</small>
+            </span>
+            <span class="up-vis-check">&#10003;</span>
+          </button>
+          <button type="button" class="up-vis-card" data-visibility="public">
+            <span class="up-vis-icon">&#127760;</span>
+            <span class="up-vis-text">
+              <strong>Public</strong>
+              <small>Published to Creator Packs for everyone to browse &amp; copy</small>
+            </span>
+            <span class="up-vis-check">&#10003;</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="up-error" class="notice error hidden"></div>
+
+      <div class="upload-wizard-footer">
+        <button type="button" id="up-back-btn" class="up-back-btn hidden">Back</button>
+        <button type="button" id="up-next-btn" class="up-next-btn">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Creator Pack Detail Modal -->
+  <div id="creator-pack-modal" class="results-overlay hidden" role="dialog" aria-modal="true">
+    <div class="results-modal creator-pack-detail-modal">
+      <button type="button" id="close-creator-pack-modal" class="modal-close" aria-label="Close">&times;</button>
+      <div class="cp-detail-cover-wrap">
+        <img id="cp-detail-cover" class="cp-detail-cover hidden" alt="Pack cover" />
+        <div id="cp-detail-gallery" class="cp-detail-gallery"></div>
+      </div>
+      <div class="cp-detail-meta">
+        <div class="cp-detail-badges">
+          <span id="cp-detail-res" class="cp-card-res">16x</span>
+          <span id="cp-detail-vis" class="cp-vis-badge public">PUBLIC</span>
+        </div>
+        <h2 id="cp-modal-title" class="cp-detail-title">Pack Name</h2>
+        <p id="cp-detail-creator" class="cp-detail-creator">by Creator</p>
+        <p id="cp-detail-summary" class="cp-detail-summary"></p>
+        <div id="cp-detail-tags" class="cp-detail-tags"></div>
+        <div id="cp-detail-description" class="cp-detail-description hidden"></div>
+        <div class="cp-detail-actions">
+          <button type="button" id="cp-detail-copy-btn" class="copy-button cp-copy-json-btn">Copy JSON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/fzstd.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
