@@ -404,6 +404,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
               overlayType,
               overlayWoolToClay,
               woolToClay: overlayWoolToClay,
+              changeSwords: String(req.body?.changeSwords) === 'true',
               onPreviews: previews => {
                 if (!Array.isArray(previews)) return;
                 const map = new Map();
