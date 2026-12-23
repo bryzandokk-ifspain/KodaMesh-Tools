@@ -858,883 +858,512 @@ async function runPackJob(
                 { name: 'front', left: 2, top: 1 }
             ];
 
-            const skyHash = sha256(skyBuffer);
-
-            let skyPixels = null;
-            const getSkyPixels = () => {
-                if (!skyPixels) {
-                    skyPixels = sharp(skyBuffer).raw().toBuffer({ resolveWithObject: true }).catch(() => {
-                        throw new Error(`The sky "${selectedSkyName}" could not be read. Its PNG file looks damaged or unsupported.`);
-                    });
-                }
-                return skyPixels;
-            };
-
-            await runWithConcurrency(skyFaces, 2, async face => {
-                const field = SKY_MAPPINGS[face.name];
-                const cutFace = async () => {
-                    const { data, info } = await getSkyPixels();
-                    return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
-                        .extract({
-                            left: face.left * faceWidth,
-                            top: face.top * faceHeight,
-                            width: faceWidth,
-                            height: faceHeight
-                        })
-                        .resize(FINAL_SIZE, FINAL_SIZE, {
-                            fit: 'fill',
-                            kernel: sharp.kernel.lanczos3,
-                            withoutEnlargement: false
-                        })
-                        .png({ compressionLevel: 6, force: true })
-                        .toBuffer();
-                };
-
-                const textureId = await uploadFromSource(
+            await Promise.all(skyFaces.map(async face => {
+                const faceBuffer = await sharp(skyBuffer)
+                    .extract({ left: face.left * faceWidth, top: face.top * faceHeight, width: faceWidth, height: faceHeight })
+                    .resize(FINAL_SIZE, FINAL_SIZE, { kernel: sharp.kernel.nearest })
+                    .png()
+                    .toBuffer();
+                const textureId = await uploadBuffer(
                     ctx,
-                    `SkySrc|${skyHash}|${face.name}|${FINAL_SIZE}`,
-                    cutFace,
+                    faceBuffer,
                     'Image',
-                    `PortPack_${field}_${Date.now()}`,
-                    `${field}.png`,
+                    `PortPack_Sky_${face.name}_${Date.now()}`,
+                    `sky_${face.name}.png`,
                     'image/png'
-                ).done;
-                skyAssets[field] = String(textureId);
-                await bump(`Sky ${field}`);
-            });
+                );
+                skyAssets[face.name] = String(textureId);
+                await bump(`Sky ${face.name}`);
+            }));
         })();
 
-        let modelEntries = [];
-        const itemsFlow = (async () => {
-            await Promise.all(modelJobs);
-            mark('models');
+        await Promise.all([...modelJobs, ...textureJobs, woolFlow, crosshairFlow, skyFlow]);
+        mark('uploaded');
 
-            modelEntries = meshRequired
-                .filter(imageName => generatedAssets[imageName]?.modelId)
-                .map(imageName => ({ imageName, modelId: generatedAssets[imageName].modelId }));
+        const meshItems = availableItemImages
+            .filter(imageName => IMAGE_MAPPINGS[imageName]?.mesh?.length > 0 && generatedAssets[imageName]?.modelId)
+            .map(imageName => ({ imageName, modelId: generatedAssets[imageName].modelId }));
 
-            ctx.openUsePromises.push(flushOpenUse(ctx));
+        const meshIds = await resolveMeshIds(ctx, meshItems);
+        mark('meshes');
 
-            if (modelEntries.length > 0) {
-                await updateProgress(interaction, 90, `Extracting ${modelEntries.length} MeshID in a single Roblox task`);
-                const meshIds = await resolveMeshIds(ctx, modelEntries);
-                for (const entry of modelEntries) {
-                    const meshId = meshIds[entry.imageName];
-                    if (!meshId) throw new Error(`Luau did not return MeshId for ${entry.imageName}.`);
-                    generatedAssets[entry.imageName].meshId = String(meshId);
-                }
+        const packData = { ...BASE_PACK };
+        for (const imageName of availableItemImages) {
+            const mapping = IMAGE_MAPPINGS[imageName];
+            const asset = generatedAssets[imageName];
+            if (!mapping || !asset) continue;
+            for (const field of mapping.texture) {
+                if (asset.textureId) packData[field] = asset.textureId;
             }
-            mark('meshIds');
-
-            await Promise.all(textureJobs);
-        })();
-
-        await Promise.all([itemsFlow, woolFlow, crosshairFlow, skyFlow]);
-
-        if (Object.keys(generatedAssets).length !== availableItemImages.length) {
-            throw new Error(
-                `Only processed ${Object.keys(generatedAssets).length}/${availableItemImages.length} selected textures available`
-            );
-        }
-
-        log('> KodaMesh converted the available assets');
-        log('> Extracting MeshIDs');
-        await updateProgress(interaction, 95, 'Granting access to the new assets');
-        await Promise.race([
-            Promise.all([flushOpenUse(ctx), ...ctx.openUsePromises]),
-            sleep(5000)
-        ]);
-
-        await updateProgress(interaction, 96, 'Building Bridge Duels JSON');
-
-        const finalPack = embedSkyIntoPack(
-            buildFinalPack(generatedAssets, woolAssets, selectedResources),
-            skyAssets
-        );
-        const jsonString = JSON.stringify(finalPack, null, 4);
-
-        await updateProgress(interaction, 98, 'Compressing main JSON');
-        const jsonBuffer = Buffer.from(jsonString, 'utf8');
-
-        log('> KodaMesh is compressing the Main JSON');
-        const compressedBuffer = zstdCompressSync(jsonBuffer, {
-            params: {
-                [zlib.constants.ZSTD_c_compressionLevel]: 10,
-                [zlib.constants.ZSTD_c_contentSizeFlag]: 1
+            for (const field of mapping.mesh) {
+                const meshId = meshIds[imageName];
+                if (meshId) packData[field] = meshId;
             }
-        });
-
-        const zstdMagic = compressedBuffer.subarray(0, 4).toString('hex');
-        if (zstdMagic !== '28b52ffd') {
-            throw new Error('Generated data does not have a valid Zstandard frame header.');
         }
-
-        const verifiedJsonBuffer = zstdDecompressSync(compressedBuffer);
-        if (!verifiedJsonBuffer.equals(jsonBuffer)) {
-            throw new Error('Zstandard verification failed: decompressed JSON does not match the original.');
+        for (const woolName of foundWoolNames) {
+            const wool = woolAssets[woolName];
+            if (wool?.field && wool.textureId) packData[wool.field] = wool.textureId;
         }
+        for (const [face, field] of Object.entries(SKY_MAPPINGS)) {
+            if (skyAssets[face]) packData[field] = skyAssets[face];
+        }
+        if (crosshairTextureId) packData.Crosshair = crosshairTextureId;
 
+        const assetIdsToShare = [];
+        for (const imageName of availableItemImages) {
+            const asset = generatedAssets[imageName];
+            if (asset?.textureId) assetIdsToShare.push(asset.textureId);
+            if (asset?.modelId) assetIdsToShare.push(asset.modelId);
+        }
+        for (const woolName of foundWoolNames) {
+            if (woolAssets[woolName]?.textureId) assetIdsToShare.push(woolAssets[woolName].textureId);
+        }
+        for (const face of Object.keys(SKY_MAPPINGS)) {
+            if (skyAssets[face]) assetIdsToShare.push(skyAssets[face]);
+        }
+        if (crosshairTextureId) assetIdsToShare.push(crosshairTextureId);
+
+        const uniqueAssetIds = [...new Set(assetIdsToShare.map(String))];
+        if (uniqueAssetIds.length > 0) {
+            await updateProgress(interaction, 92, 'Sharing generated assets in Roblox...');
+            await grantAssetPermissions(uniqueAssetIds, interaction);
+        }
+        mark('permissions');
+
+        await updateProgress(interaction, 96, 'Creating compressed JSON...');
+        const packDataJson = JSON.stringify(packData);
+        const compressedBytes = zstdCompressSync(Buffer.from(packDataJson, 'utf8'));
         const compressedJson = JSON.stringify({
             m: null,
             t: 'buffer',
-            zbase64: compressedBuffer.toString('base64')
+            zbase64: compressedBytes.toString('base64')
         });
 
-        if (Object.keys(skyAssets).length === 6) {
-            log('> KodaMesh embedded the Sky IDs into the Main JSON');
-        }
+        await Promise.race([flushOpenUse(ctx), sleep(5000)]);
+        assetCache.saveSoon?.();
+        mark('flush');
 
-        mark('total');
-        const seconds = marks.total;
-        const summary = `${ctx.stats.creates} uploaded, ${ctx.stats.cacheHits} reused from cache, ${ctx.stats.polls} status checks`;
-        console.log(`[PORTPACK] ${jobId} finished in ${seconds}s (${summary})`);
-        const peakMemoryMb = Math.round(process.resourceUsage().maxRSS / 1024);
-        const timing = `read ${marks.read}s, prepared ${marks.prepared}s, models ${marks.models}s, mesh ids ${marks.meshIds || marks.models}s, peak memory ${peakMemoryMb} MB`;
-        console.log(`[PORTPACK] ${jobId} timing: ${timing}`);
-        log(`> Finished in ${seconds}s (${summary})`);
-        log(`> Timing: ${timing}`);
-
-        await updateProgress(
-            interaction,
-            99,
-            recolorHex ? `Finalizing recolored pack #${recolorHex}` : 'Finalizing PortPack results'
+        const { hit, miss } = ctx;
+        const total = hit + miss;
+        const pct = total ? Math.round((hit / total) * 100) : 0;
+        const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+        console.log(
+            `[TIMING] ${displayName}: ${elapsed}s | cache ${hit}/${total} (${pct}%) | ` +
+            Object.entries(marks).map(([k, v]) => `${k} ${v}s`).join(' ')
         );
 
-        return {
-            compressedJson,
-            selectedSkyName,
-            crosshairTextureId,
-            itemCount: availableItemImages.length,
-            woolCount: foundWoolNames.length,
-            meshCount: modelEntries.length,
-            elapsedMs: Date.now() - startedAt
-        };
-    } catch (error) {
-        console.error('[ERROR] /portpack:', error);
-        error.cachedIds = Array.from(ctx.cachedIds);
-        throw error;
+        await updateProgress(interaction, 100, 'PortPack completed');
+        log('> KodaMesh finished successfully');
+
+        return { compressedJson, packData };
     } finally {
         try {
-            if (fs.existsSync(tempDir)) {
-                fs.rmSync(tempDir, { recursive: true, force: true });
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        } catch (_) {}
+    }
+}
+
+function createJobContext(skipCache) {
+    return {
+        skipCache,
+        hit: 0,
+        miss: 0,
+        cachedIds: new Set(),
+        openUse: new Set(),
+        jobs: new Set()
+    };
+}
+
+function trackJob(promise) {
+    const wrapped = Promise.resolve(promise).catch(() => {});
+    return wrapped;
+}
+
+async function flushOpenUse(ctx) {
+    if (!ctx?.openUse?.size) return;
+    const ids = [...ctx.openUse];
+    ctx.openUse.clear();
+    await grantAssetPermissions(ids, null);
+}
+
+function uploadFromSource(ctx, cacheKey, buildBuffer, assetType, assetDisplayName, fileName, contentType) {
+    const cached = !ctx.skipCache && assetCache.get(cacheKey);
+    if (cached) {
+        ctx.hit++;
+        ctx.cachedIds.add(String(cached));
+        return { prepared: Promise.resolve(), done: Promise.resolve(String(cached)) };
+    }
+
+    const prepared = Promise.resolve().then(buildBuffer);
+    const done = prepared.then(buffer => {
+        ctx.miss++;
+        return uploadBuffer(ctx, buffer, assetType, assetDisplayName, fileName, contentType, cacheKey);
+    });
+    return { prepared, done };
+}
+
+async function uploadBuffer(ctx, buffer, assetType, assetDisplayName, fileName, contentType, cacheKey = null) {
+    const key = cacheKey || `${assetType}|${sha256(buffer)}`;
+    if (!ctx.skipCache) {
+        const cached = assetCache.get(key);
+        if (cached) {
+            ctx.hit++;
+            ctx.cachedIds.add(String(cached));
+            return String(cached);
+        }
+    }
+
+    const existing = inflightUploads.get(key);
+    if (existing) {
+        const id = await existing;
+        ctx.openUse.add(String(id));
+        return String(id);
+    }
+
+    const promise = uploadSlots.run(() => uploadBufferUncached(buffer, assetType, assetDisplayName, fileName, contentType))
+        .then(id => {
+            assetCache.set(key, String(id));
+            return String(id);
+        })
+        .finally(() => inflightUploads.delete(key));
+
+    inflightUploads.set(key, promise);
+    const id = await promise;
+    ctx.openUse.add(String(id));
+    return String(id);
+}
+
+async function uploadBufferUncached(buffer, assetType, assetDisplayName, fileName, contentType) {
+    const apiKey = process.env.ROBLOX_API_KEY;
+    const creatorId = process.env.ROBLOX_USER_ID;
+    if (!apiKey) throw new Error('ROBLOX_API_KEY is missing in .env');
+    if (!creatorId) throw new Error('ROBLOX_USER_ID is missing in .env');
+
+    const url = `${ROBLOX_API_BASE}/assets/v1/assets`;
+    const requestPayload = {
+        assetType,
+        displayName: assetDisplayName,
+        description: 'Generated by KodaMesh PortPack',
+        creationContext: {
+            creator: { userId: String(creatorId) }
+        }
+    };
+
+    const submittedAt = Date.now();
+    let operationId = null;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+            const form = new FormData();
+            form.append('request', JSON.stringify(requestPayload));
+            form.append('fileContent', buffer, { filename: fileName, contentType });
+
+            await createLimiter.acquire();
+            const response = await axios.post(url, form, {
+                headers: {
+                    'x-api-key': apiKey,
+                    ...form.getHeaders()
+                },
+                maxBodyLength: Infinity,
+                maxContentLength: Infinity,
+                timeout: 120000
+            });
+
+            operationId = response.data?.operationId;
+            if (response.data?.done && response.data?.response?.assetId) {
+                recordLatency(assetType, Date.now() - submittedAt);
+                return String(response.data.response.assetId);
+            }
+            if (!operationId) throw new Error(`Roblox did not return operationId for ${assetDisplayName}`);
+            break;
+        } catch (error) {
+            const status = error.response?.status;
+            const retryable = status === 429 || (status >= 500 && status < 600) || !status;
+            if (status === 429) createLimiter.penalize(getRetryAfterMs(error));
+            if (!retryable || attempt === MAX_RETRIES) throw error;
+            await sleep(Math.max(getRetryAfterMs(error), RETRY_BASE_DELAY * (attempt + 1)));
+        }
+    }
+
+    const opUrl = `${ROBLOX_API_BASE}/assets/v1/operations/${operationId}`;
+    for (let attempt = 0; attempt < ASSET_POLL_ATTEMPTS; attempt++) {
+        await sleep(nextPollDelay(assetType, attempt, Date.now() - submittedAt));
+        try {
+            await inquiryLimiter.acquire();
+            const response = await axios.get(opUrl, {
+                headers: { 'x-api-key': apiKey },
+                timeout: 30000
+            });
+            if (response.data?.done) {
+                if (response.data.error) {
+                    throw new Error(`Roblox operation failed: ${JSON.stringify(response.data.error)}`);
+                }
+                const assetId = response.data.response?.assetId;
+                if (!assetId) throw new Error(`Operation completed without assetId for ${assetDisplayName}`);
+                recordLatency(assetType, Date.now() - submittedAt);
+                return String(assetId);
             }
         } catch (error) {
-            console.warn('[CLEANUP] Error:', error.message);
+            const status = error.response?.status;
+            if (status === 429) inquiryLimiter.penalize(getRetryAfterMs(error));
+            if (status && status !== 429 && status < 500) throw error;
         }
+    }
+
+    throw new Error(`Timeout waiting for Roblox asset creation: ${assetDisplayName}`);
+}
+
+async function resolveMeshIds(ctx, meshItems) {
+    const results = {};
+    if (!meshItems.length) return results;
+
+    const apiKey = process.env.ROBLOX_API_KEY;
+    if (!apiKey) throw new Error('ROBLOX_API_KEY is missing in .env');
+
+    const pending = [];
+    for (const item of meshItems) {
+        const key = `MeshContent|${item.modelId}`;
+        const cached = !ctx.skipCache && assetCache.get(key);
+        if (cached) {
+            ctx.hit++;
+            ctx.cachedIds.add(String(cached));
+            results[item.imageName] = String(cached);
+        } else {
+            ctx.miss++;
+            pending.push(item);
+        }
+    }
+    if (!pending.length) return results;
+
+    const startedAt = Date.now();
+    const lines = pending.map((item, idx) =>
+        `local ok, m = pcall(function() return game:GetService("InsertService"):LoadAsset(${item.modelId}) end); ` +
+        `if ok and m then local p = m:FindFirstChildWhichIsA("MeshPart", true); ` +
+        `if p then print("MESH_ID_${idx}="..tostring(p.MeshId)) end end`
+    ).join('\n');
+
+    const script = `
+local AssetService = game:GetService("AssetService")
+${lines}
+`;
+
+    let taskId = null;
+    const execUrl = `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-tasks`;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+            await luauLimiter.acquire();
+            const res = await axios.post(execUrl, { script }, {
+                headers: {
+                    'x-api-key': apiKey,
+                    'Content-Type': 'application/json'
+                },
+                timeout: 30000
+            });
+            taskId = res.data?.path?.split('/').pop() || res.data?.id;
+            if (!taskId) throw new Error('Roblox did not return Luau execution task ID');
+            break;
+        } catch (error) {
+            const status = error.response?.status;
+            if (status === 429) luauLimiter.penalize(getRetryAfterMs(error));
+            if (attempt === MAX_RETRIES) throw error;
+            await sleep(RETRY_BASE_DELAY * (attempt + 1));
+        }
+    }
+
+    const pollUrl = `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-tasks/${taskId}`;
+    let logsText = '';
+
+    for (let attempt = 0; attempt < LUAU_POLL_ATTEMPTS; attempt++) {
+        await sleep(attempt === 0 ? LUAU_POLL_FIRST_DELAY : LUAU_POLL_INTERVAL);
+        try {
+            await luauLimiter.acquire();
+            const res = await axios.get(pollUrl, {
+                headers: { 'x-api-key': apiKey },
+                timeout: 30000
+            });
+            const state = res.data?.state;
+            if (state === 'SUCCEEDED' || state === 'FAILED' || state === 'CANCELLED') {
+                const logsUrl = `${pollUrl}/logs`;
+                try {
+                    const logsRes = await axios.get(logsUrl, {
+                        headers: { 'x-api-key': apiKey },
+                        timeout: 20000
+                    });
+                    logsText = JSON.stringify(logsRes.data || '');
+                } catch (_) {}
+                if (state !== 'SUCCEEDED') {
+                    const err = new Error(`Luau execution task ${state}`);
+                    err.luauFailed = true;
+                    err.cachedIds = [...ctx.cachedIds];
+                    throw err;
+                }
+                break;
+            }
+        } catch (error) {
+            if (error.luauFailed) throw error;
+            const status = error.response?.status;
+            if (status === 429) luauLimiter.penalize(getRetryAfterMs(error));
+        }
+    }
+
+    for (let idx = 0; idx < pending.length; idx++) {
+        const match = logsText.match(new RegExp(`MESH_ID_${idx}=([^"\\\\\\s]+)`));
+        const meshId = match ? match[1].replace(/^rbxassetid:\/\//i, '').replace(/[^\d]/g, '') : '';
+        if (meshId) {
+            results[pending[idx].imageName] = meshId;
+            assetCache.set(`MeshContent|${pending[idx].modelId}`, meshId);
+            ctx.openUse.add(meshId);
+        }
+    }
+
+    recordLatency('Model', Date.now() - startedAt);
+    return results;
+}
+
+async function grantAssetPermissions(assetIds, interaction) {
+    const apiKey = process.env.ROBLOX_API_KEY;
+    if (!apiKey || !assetIds.length) return;
+
+    const unique = [...new Set(assetIds.map(String).filter(id => /^\d+$/.test(id)))];
+    if (!unique.length) return;
+
+    const url = `${ROBLOX_API_BASE}/cloud/v2/assets`;
+    await runWithConcurrency(unique, 6, async assetId => {
+        for (let attempt = 0; attempt <= 1; attempt++) {
+            try {
+                await permissionLimiter.acquire();
+                await axios.patch(
+                    `${url}/${assetId}/permissions`,
+                    {
+                        requests: [
+                            {
+                                subjectType: 'Universe',
+                                subjectId: String(UNIVERSE_ID),
+                                action: 'Use'
+                            }
+                        ]
+                    },
+                    {
+                        headers: {
+                            'x-api-key': apiKey,
+                            'Content-Type': 'application/json'
+                        },
+                        timeout: 15000
+                    }
+                );
+                break;
+            } catch (error) {
+                const status = error.response?.status;
+                if (status === 429) permissionLimiter.penalize(getRetryAfterMs(error));
+                if (attempt === 1) break;
+                await sleep(350);
+            }
+        }
+    });
+}
+
+function normalizeZipPath(entryPath) {
+    return String(entryPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+function sanitizeFileName(name) {
+    return String(name || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+function sha256(buf) {
+    return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function runWithConcurrency(items, limit, worker) {
+    const queue = [...items];
+    const runners = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) {
+            const item = queue.shift();
+            await worker(item);
+        }
+    });
+    await Promise.all(runners);
+}
+
+async function updateProgress(interaction, percent, status) {
+    if (typeof interaction?.progress === 'function') {
+        await interaction.progress(percent, status);
     }
 }
 
 function detectCrosshairCrop(width, height) {
-    if (width >= 16 && height >= 16) {
-        const scale = width / 256;
-        const cellSize = Math.max(1, Math.round(16 * scale));
-        return {
-            left: 0,
-            top: 0,
-            width: Math.min(cellSize, width),
-            height: Math.min(cellSize, height)
-        };
-    }
-    return { left: 0, top: 0, width, height };
+    const size = Math.max(1, Math.min(width, height));
+    return { left: 0, top: 0, width: size, height: size };
 }
 
-function getCropTargetSize(width, height) {
-    const smallestSide = Math.min(Number(width), Number(height));
-    const possibleSizes = VALID_SIZES.filter(size => size <= smallestSide);
-    if (possibleSizes.length === 0) return null;
-    return Math.max(...possibleSizes);
+function normalizeRecolorConfig(recolorHex) {
+    if (!recolorHex) return null;
+    const clean = String(recolorHex).replace(/^#/, '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+    return { hex: clean.toLowerCase(), items: null };
 }
 
-async function findInvalidSquareTextures(textures) {
+async function applyRecolorToPngFile(filePath, cfg) {
+    const hex = cfg.hex;
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const buf = await sharp(filePath)
+        .ensureAlpha()
+        .tint({ r, g, b })
+        .png()
+        .toBuffer();
+    await fs.promises.writeFile(filePath, buf);
+}
+
+async function findInvalidSquareTextures(candidates) {
     const invalid = [];
-    await Promise.all(
-        textures.map(async texture => {
-            const metadata = await sharp(texture.imagePath).metadata();
-            const width = metadata.width;
-            const height = metadata.height;
-
-            if (!width || !height) {
-                throw new Error(`Could not detect the resolution of ${texture.imageName}.`);
+    for (const c of candidates) {
+        try {
+            const meta = await sharp(c.imagePath).metadata();
+            if (!meta.width || !meta.height || meta.width !== meta.height || !VALID_SIZES.includes(meta.width)) {
+                invalid.push({ ...c, targetSize: 16 });
             }
-
-            const validSquare = width === height && VALID_SIZES.includes(width);
-            if (validSquare) return;
-
-            const targetSize = getCropTargetSize(width, height);
-            if (!targetSize) {
-                throw new Error(
-                    `${texture.imageName} has resolution ${width}x${height} and there is no allowed resolution (${VALID_SIZES.map(size => `${size}x${size}`).join(', ')}) available through trimming.`
-                );
-            }
-
-            invalid.push({ ...texture, width, height, targetSize });
-        })
-    );
+        } catch (_) {
+            invalid.push({ ...c, targetSize: 16 });
+        }
+    }
     return invalid;
 }
 
-async function cropTextureToSquare(imagePath, targetSize) {
-    const tempPath = `${imagePath}.cropping.tmp.png`;
-    await sharp(imagePath)
-        .extract({ left: 0, top: 0, width: targetSize, height: targetSize })
-        .png()
-        .toFile(tempPath);
-    fs.renameSync(tempPath, imagePath);
-}
-
-async function confirmCropInvalidTextures(_context, invalidTextures) {
-    return Array.isArray(invalidTextures) && invalidTextures.length > 0;
-}
-
-function buildFinalPack(generatedAssets, woolAssets, selectedResources) {
-    const result = JSON.parse(JSON.stringify(BASE_PACK));
-    const selectedSet = new Set(selectedResources || []);
-
-    for (const imageName of REQUIRED_IMAGES) {
-        if (!selectedSet.has(`item:${imageName}`)) continue;
-        const mapping = IMAGE_MAPPINGS[imageName];
-        const generated = generatedAssets[imageName];
-        if (!mapping || !generated) continue;
-
-        for (const field of mapping.mesh) {
-            if (generated.meshId) result[field] = String(generated.meshId);
-        }
-        for (const field of mapping.texture) {
-            if (generated.textureId) result[field] = String(generated.textureId);
-        }
-    }
-
-    for (const woolName of Object.keys(woolAssets)) {
-        if (!selectedSet.has(`wool:${woolName}`)) continue;
-        const wool = woolAssets[woolName];
-        if (wool?.field && wool?.textureId) {
-            result[wool.field] = String(wool.textureId);
-        }
-    }
-
-    return result;
-}
-
-function embedSkyIntoPack(packObj, skyAssets) {
-    if (!packObj || typeof packObj !== 'object' || !skyAssets) return packObj;
-    const skyFields = ['SkyBottom', 'SkyTop', 'SkyLeft', 'SkyBack', 'SkyRight', 'SkyFront'];
-    for (const field of skyFields) {
-        if (skyAssets[field]) packObj[field] = String(skyAssets[field]);
-    }
-    return packObj;
-}
-
-function hexToHue(hex) {
-    const raw = (hex && typeof hex === 'object' && hex.hex !== undefined)
-        ? String(hex.hex)
-        : String(hex ?? '');
-    const cleaned = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-    const value = cleaned.length === 3
-        ? cleaned.split('').map(c => c + c).join('')
-        : cleaned.slice(0, 6);
-    const r = parseInt(value.slice(0, 2), 16) / 255;
-    const g = parseInt(value.slice(2, 4), 16) / 255;
-    const b = parseInt(value.slice(4, 6), 16) / 255;
-
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const delta = max - min;
-    let hue = 0;
-
-    if (delta !== 0) {
-        if (max === r) hue = ((g - b) / delta) % 6;
-        else if (max === g) hue = (b - r) / delta + 2;
-        else hue = (r - g) / delta + 4;
-        hue *= 60;
-        if (hue < 0) hue += 360;
-    }
-
-    return { hue, normalized: value.toUpperCase() };
-}
-
-function hsvToRgb(h, s, v) {
-    const c = v * s;
-    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
-    const m = v - c;
-    let rr = 0, gg = 0, bb = 0;
-
-    if (h < 60) [rr, gg, bb] = [c, x, 0];
-    else if (h < 120) [rr, gg, bb] = [x, c, 0];
-    else if (h < 180) [rr, gg, bb] = [0, c, x];
-    else if (h < 240) [rr, gg, bb] = [0, x, c];
-    else if (h < 300) [rr, gg, bb] = [x, 0, c];
-    else [rr, gg, bb] = [c, 0, x];
-
-    return [
-        Math.round((rr + m) * 255),
-        Math.round((gg + m) * 255),
-        Math.round((bb + m) * 255)
-    ];
-}
-
-function normalizeRecolorConfig(recolorInput) {
-    if (!recolorInput) return null;
-    if (typeof recolorInput === 'string') {
-        const cleaned = recolorInput.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
-        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
-        return { hex: hex6, mode: 'tint', items: null };
-    }
-    if (typeof recolorInput === 'object' && recolorInput.hex !== undefined) {
-        const cleaned = String(recolorInput.hex).replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-        const hex6 = cleaned.length === 3 ? cleaned.split('').map(c => c + c).join('') : cleaned.slice(0, 6);
-        if (!/^[0-9A-F]{6}$/.test(hex6)) return null;
-        return {
-            hex: hex6,
-            mode: String(recolorInput.mode || '').toLowerCase() === 'accent_shift' ? 'accent_shift' : 'tint',
-            items: Array.isArray(recolorInput.items) ? new Set(recolorInput.items.map(String)) : null
-        };
-    }
-    return null;
-}
-
-async function applyRecolorToPngFile(filePath, recolorCfg) {
-    if (!recolorCfg) return;
-    const { hue } = hexToHue(recolorCfg.hex);
-    const [tr, tg, tb] = hsvToRgb(hue, 1, 1);
-
-    const decoded = await sharp(filePath)
-        .ensureAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-
-    const data = decoded.data;
-    let sumSat = 0;
-    let countSat = 0;
-
-    if (recolorCfg.mode === 'accent_shift') {
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] === 0) continue;
-            const r = data[i] / 255;
-            const g = data[i + 1] / 255;
-            const b = data[i + 2] / 255;
-            const max = Math.max(r, g, b);
-            const min = Math.min(r, g, b);
-            const sat = max === 0 ? 0 : (max - min) / max;
-            sumSat += sat;
-            countSat++;
-        }
-    }
-    const avgSat = countSat > 0 ? sumSat / countSat : 0;
-
-    for (let i = 0; i < data.length; i += 4) {
-        const alpha = data[i + 3];
-        if (alpha === 0) continue;
-
-        const r = data[i] / 255;
-        const g = data[i + 1] / 255;
-        const b = data[i + 2] / 255;
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const delta = max - min;
-        const sat = max === 0 ? 0 : delta / max;
-        const val = max;
-
-        if (recolorCfg.mode === 'accent_shift') {
-            const accentFactor = sat > 0.18
-                ? Math.min(1, ((sat - 0.12) / Math.max(0.25, 1 - avgSat * 0.4)))
-                : 0;
-            if (accentFactor > 0) {
-                const [hr, hg, hb] = hsvToRgb(hue, Math.max(sat, 0.55), val);
-                data[i] = Math.round(data[i] * (1 - accentFactor) + hr * accentFactor);
-                data[i + 1] = Math.round(data[i + 1] * (1 - accentFactor) + hg * accentFactor);
-                data[i + 2] = Math.round(data[i + 2] * (1 - accentFactor) + hb * accentFactor);
-            }
-        } else {
-            if (sat > 0.02 || val > 0.08) {
-                const effectiveSat = sat > 0.04 ? Math.max(sat, 0.65) : 0.45;
-                const [hr, hg, hb] = hsvToRgb(hue, effectiveSat, Math.max(val, 0.25));
-                const blend = 0.72;
-                data[i] = Math.round(data[i] * (1 - blend) + hr * blend);
-                data[i + 1] = Math.round(data[i + 1] * (1 - blend) + hg * blend);
-                data[i + 2] = Math.round(data[i + 2] * (1 - blend) + hb * blend);
-            } else {
-                data[i] = Math.round(data[i] * 0.4 + tr * 0.6);
-                data[i + 1] = Math.round(data[i + 1] * 0.4 + tg * 0.6);
-                data[i + 2] = Math.round(data[i + 2] * 0.4 + tb * 0.6);
-            }
-        }
-    }
-
-    const outputPath = `${filePath}.recolor.tmp.png`;
-    await sharp(data, {
-        raw: { width: decoded.info.width, height: decoded.info.height, channels: 4 }
-    }).png().toFile(outputPath);
-    fs.renameSync(outputPath, filePath);
-}
-
-function getRobloxCreds() {
-    const apiKey = process.env.ROBLOX_API_KEY;
-    const creatorId = process.env.ROBLOX_CREATOR_ID;
-    const isGroup = String(process.env.ROBLOX_IS_GROUP).toLowerCase() === 'true';
-
-    if (!apiKey || !creatorId) {
-        throw new Error('ROBLOX_API_KEY or ROBLOX_CREATOR_ID are missing in .env');
-    }
-    return { apiKey, creatorId: String(creatorId), isGroup, creatorKey: `${isGroup ? 'g' : 'u'}${creatorId}` };
-}
-
-function createJobContext(skipCache = false) {
-    return {
-        skipCache,
-        pendingOpenUse: new Map(),
-        cachedIds: new Set(),
-        openUsePromises: [],
-        stats: { creates: 0, polls: 0, cacheHits: 0 }
-    };
-}
-
-function queueOpenUse(ctx, assetId, cacheKey, alreadyGranted = false) {
-    if (alreadyGranted) return;
-    const id = String(assetId);
-    if (!ctx.pendingOpenUse.has(id)) ctx.pendingOpenUse.set(id, new Set());
-    ctx.pendingOpenUse.get(id).add(cacheKey);
-}
-
-function sha256(buffer) {
-    return crypto.createHash('sha256').update(buffer).digest('hex');
-}
-
-function trackJob(promise) {
-    promise.catch(() => {});
-    return promise;
-}
-
-async function robloxRequest(limiter, fn, label, maxRetries = 3) {
-    let lastError = null;
-    let throttled = 0;
-
-    for (let attempt = 0; attempt <= maxRetries;) {
-        if (limiter) await limiter.acquire();
-        try {
-            return await fn();
-        } catch (error) {
-            lastError = error;
-            const status = error?.response?.status;
-
-            if (status === 429) {
-                throttled++;
-                const wait = getRetryAfterMs(error) || Math.min(8000, 1500 * throttled);
-                console.warn(`[ROBLOX] 429 on ${label}; backing off ${wait} ms`);
-                if (limiter) limiter.penalize(wait);
-                else await sleep(wait);
-                if (throttled > 12) break;
-                continue;
-            }
-
-            const retryable = !status || status === 408 || status >= 500;
-            if (!retryable || attempt >= maxRetries) break;
-            await sleep(Math.min(3000, RETRY_BASE_DELAY * Math.pow(2, attempt)));
-            attempt++;
-        }
-    }
-
-    const status = lastError?.response?.status;
-    const detail = lastError?.response?.data
-        ? JSON.stringify(lastError.response.data).slice(0, 300)
-        : (lastError?.message || 'Unknown error');
-    throw new Error(`${label} failed${status ? ` (HTTP ${status})` : ''}: ${detail}`);
-}
-
-async function waitForOperation(ctx, apiKey, operationId, assetType, name) {
-    const startedAt = Date.now();
-    for (let i = 0; i < ASSET_POLL_ATTEMPTS; i++) {
-        await sleep(nextPollDelay(assetType, i, Date.now() - startedAt));
-
-        const statusRes = await robloxRequest(
-            inquiryLimiter,
-            () => axios.get(`${ROBLOX_API_BASE}/assets/v1/operations/${operationId}`, {
-                headers: { 'x-api-key': apiKey },
-                timeout: 8000
-            }),
-            `operation inquiry ${operationId}`,
-            4
-        );
-        ctx.stats.polls++;
-
-        if (statusRes.data?.done === true) {
-            recordLatency(assetType, Date.now() - startedAt);
-            return statusRes.data;
-        }
-    }
-    throw new Error(`Upload timed out for ${name}.`);
-}
-
-async function createAndWait(ctx, creds, buffer, assetType, name, filename, contentType) {
-    const creator = creds.isGroup ? { groupId: creds.creatorId } : { userId: creds.creatorId };
-
-    const created = await robloxRequest(createLimiter, () => {
-        const form = new FormData();
-        form.append('request', JSON.stringify({
-            assetType,
-            displayName: name,
-            description: 'Automatically generated by KodaMesh',
-            creationContext: { creator }
-        }));
-        form.append('fileContent', buffer, { filename, contentType });
-
-        return axios.post(`${ROBLOX_API_BASE}/assets/v1/assets`, form, {
-            headers: { ...form.getHeaders(), 'x-api-key': creds.apiKey },
-            maxContentLength: Infinity,
-            maxBodyLength: Infinity,
-            timeout: 45000
-        });
-    }, `upload ${assetType} ${name}`);
-    ctx.stats.creates++;
-
-    let operation = created.data;
-    if (operation?.done !== true) {
-        if (!operation?.path) {
-            throw new Error(`Roblox did not return operation path:\n${JSON.stringify(operation)}`);
-        }
-        const operationId = String(operation.path).split('/').pop();
-        operation = await waitForOperation(ctx, creds.apiKey, operationId, assetType, name);
-    }
-
-    if (operation.error) {
-        throw new Error(`Roblox rejected ${assetType} "${name}": ${operation.error.message || JSON.stringify(operation.error)}`);
-    }
-    const assetId = operation.response?.assetId;
-    if (!assetId) {
-        throw new Error(`Roblox finished operation without assetId:\n${JSON.stringify(operation)}`);
-    }
-    return String(assetId);
-}
-
-async function uploadBuffer(ctx, buffer, assetType, name, filename, contentType) {
-    const creds = getRobloxCreds();
-    const key = `${creds.creatorKey}|${assetType}|${sha256(buffer)}`;
-
-    const hit = ctx.skipCache ? null : assetCache.get(key);
-    if (hit) {
-        ctx.stats.cacheHits++;
-        ctx.cachedIds.add(hit.id);
-        queueOpenUse(ctx, hit.id, key, hit.openUse);
-        return hit.id;
-    }
-
-    let promise = inflightUploads.get(key);
-    if (!promise) {
-        promise = uploadSlots
-            .run(() => createAndWait(ctx, creds, buffer, assetType, name, filename, contentType))
-            .then(id => {
-                assetCache.set(key, id, false);
-                return id;
-            });
-        inflightUploads.set(key, promise);
-        const cleanup = () => inflightUploads.delete(key);
-        promise.then(cleanup, cleanup);
-    }
-
-    const id = await promise;
-    queueOpenUse(ctx, id, key);
-    return id;
-}
-
-function uploadFromSource(ctx, sourceKey, makeBuffer, assetType, name, filename, contentType) {
-    const creds = getRobloxCreds();
-    const aliasKey = `${creds.creatorKey}|${sourceKey}`;
-
-    const hit = ctx.skipCache ? null : assetCache.get(aliasKey);
-    if (hit) {
-        ctx.stats.cacheHits++;
-        ctx.cachedIds.add(hit.id);
-        queueOpenUse(ctx, hit.id, aliasKey, hit.openUse);
-        return { prepared: Promise.resolve(), done: Promise.resolve(hit.id) };
-    }
-
-    const buffered = Promise.resolve().then(makeBuffer);
-    const done = trackJob(buffered.then(async buffer => {
-        const id = await uploadBuffer(ctx, buffer, assetType, name, filename, contentType);
-        assetCache.set(aliasKey, id, false);
-        queueOpenUse(ctx, id, aliasKey);
-        return id;
-    }));
-    const prepared = trackJob(buffered.then(() => undefined));
-    return { prepared, done };
-}
-
-async function flushOpenUse(ctx) {
-    try {
-        if (!ctx.pendingOpenUse.size) return;
-        const { apiKey } = getRobloxCreds();
-        const entries = Array.from(ctx.pendingOpenUse.entries());
-        ctx.pendingOpenUse.clear();
-
-        const patch = ids => robloxRequest(
-            permissionLimiter,
-            () => axios.patch(
-                `${ROBLOX_API_BASE}/asset-permissions-api/v1/assets/permissions`,
-                {
-                    subjectType: 'All',
-                    subjectId: null,
-                    action: 'Use',
-                    requests: ids.map(id => ({ assetId: Number(id) }))
-                },
-                { headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' }, timeout: 10000 }
-            ),
-            `Open Use (${ids.length} asset${ids.length === 1 ? '' : 's'})`,
-            2
-        );
-
-        const BATCH = 25;
-        const parts = [];
-        for (let i = 0; i < entries.length; i += BATCH) parts.push(entries.slice(i, i + BATCH));
-
-        await Promise.all(parts.map(async part => {
-            try {
-                await patch(part.map(([id]) => id));
-                for (const [, keys] of part) keys.forEach(key => assetCache.markOpenUse(key));
-            } catch (batchError) {
-                console.warn('[ROBLOX] Open Use batch failed, retrying one by one:', batchError.message);
-                await Promise.all(part.map(async ([id, keys]) => {
-                    try {
-                        await patch([id]);
-                        keys.forEach(key => assetCache.markOpenUse(key));
-                    } catch (error) {
-                        console.warn(`[ROBLOX] Open Use ${id}:`, error.message);
-                    }
-                }));
-            }
-        }));
-    } catch (error) {
-        console.warn('[ROBLOX] Open Use:', error.message);
-    }
-}
-
-async function extractAllMeshIdsWithLuau(entries) {
-    const apiKey = process.env.ROBLOX_API_KEY;
-    if (!apiKey) throw new Error('ROBLOX_API_KEY is missing');
-
-    const modelsLua = entries
-        .map(entry => {
-            const imageName = JSON.stringify(String(entry.imageName));
-            const modelId = Number(entry.modelId);
-            if (!Number.isFinite(modelId)) throw new Error(`Invalid ModelID for ${entry.imageName}: ${entry.modelId}`);
-            return `    {\n        imageName = ${imageName},\n        modelId = ${modelId}\n    }`;
-        })
-        .join(',\n');
-
-    const luauScript = `
-local InsertService = game:GetService("InsertService")
-local HttpService = game:GetService("HttpService")
-
-local models = {
-${modelsLua}
-}
-
-local output = {}
-local failures = {}
-local pending = #models
-
-for _, item in ipairs(models) do
-    task.spawn(function()
-        local success = false
-        local result = nil
-
-        for attempt = 1, 6 do
-            success, result = pcall(function()
-                local model = InsertService:LoadAsset(item.modelId)
-                if not model then error("InsertService did not return Model") end
-                local meshPart = model:FindFirstChildWhichIsA("MeshPart", true)
-                if not meshPart then error("MeshPart not found") end
-                local id = string.match(tostring(meshPart.MeshId), "%d+")
-                if not id then error("Could not extract MeshID") end
-                output[item.imageName] = id
-            end)
-
-            if success then break end
-            if attempt < 6 then task.wait(math.min(2, 0.5 * attempt)) end
-        end
-
-        if not success then
-            failures[item.imageName] = tostring(result)
-        end
-        pending -= 1
-    end)
-end
-
-while pending > 0 do
-    task.wait(0.05)
-end
-
-for name, reason in pairs(failures) do
-    error(name .. ": " .. reason)
-end
-
-return HttpService:JSONEncode(output)
-`;
-
-    try {
-        return await runLuauTask(apiKey, luauScript);
-    } catch (error) {
-        error.luauFailed = true;
-        throw error;
-    }
-}
-
-async function runLuauTask(apiKey, luauScript) {
-    const createRes = await robloxRequest(
-        luauLimiter,
-        () => axios.post(
-            `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-session-tasks`,
-            { script: luauScript },
-            {
-                headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-                timeout: 20000
-            }
-        ),
-        'Luau task creation',
-        2
-    );
-
-    const taskPath = createRes.data?.path;
-    if (!taskPath) throw new Error(`Roblox did not return task path:\n${JSON.stringify(createRes.data)}`);
-
-    for (let i = 0; i < LUAU_POLL_ATTEMPTS; i++) {
-        await sleep(i === 0 ? LUAU_POLL_FIRST_DELAY : LUAU_POLL_INTERVAL);
-
-        const statusRes = await robloxRequest(
-            luauLimiter,
-            () => axios.get(`${ROBLOX_API_BASE}/cloud/v2/${taskPath}`, {
-                headers: { 'x-api-key': apiKey },
-                timeout: 8000
-            }),
-            `Luau task status ${i + 1}`,
-            4
-        );
-
-        const data = statusRes.data;
-        if (data?.state === 'COMPLETE') {
-            const raw = data?.output?.results?.[0];
-            if (raw === undefined || raw === null) throw new Error('Luau finished but did not return MeshIDs');
-
-            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (!parsed || typeof parsed !== 'object') throw new Error('Luau response is not a valid object');
-            return parsed;
-        }
-
-        if (data?.state === 'FAILED' || data?.state === 'CANCELLED') {
-            throw new Error(`Luau failed: ${data?.error?.message || JSON.stringify(data?.error || data)}`);
-        }
-    }
-
-    throw new Error('Timeout expired in Luau');
-}
-
-async function resolveMeshIds(ctx, entries) {
-    const { creatorKey } = getRobloxCreds();
-    const result = {};
-    const toExtract = [];
-
-    for (const entry of entries) {
-        const key = `${creatorKey}|Mesh|${entry.modelId}`;
-        const hit = ctx.skipCache ? null : assetCache.get(key);
-        if (hit) {
-            result[entry.imageName] = hit.id;
-            ctx.stats.cacheHits++;
-            ctx.cachedIds.add(hit.id);
-            queueOpenUse(ctx, hit.id, key, hit.openUse);
-        } else {
-            toExtract.push({ ...entry, key });
-        }
-    }
-
-    if (toExtract.length > 0) {
-        const parsed = await extractAllMeshIdsWithLuau(toExtract);
-        for (const entry of toExtract) {
-            const meshId = parsed[entry.imageName];
-            if (!meshId) throw new Error(`Luau did not return MeshId for ${entry.imageName}.`);
-            result[entry.imageName] = String(meshId);
-            assetCache.set(entry.key, meshId, false);
-            queueOpenUse(ctx, meshId, entry.key);
-        }
-    }
-
-    return result;
-}
-
-async function runWithConcurrency(items, concurrency, worker) {
-    let nextIndex = 0;
-    let firstError = null;
-
-    async function runner() {
-        while (true) {
-            const index = nextIndex++;
-            if (index >= items.length) return;
-            try {
-                await worker(items[index], index);
-            } catch (error) {
-                if (!firstError) firstError = error;
-                return;
-            }
-        }
-    }
-
-    const workers = Math.min(concurrency, items.length);
-    await Promise.all(Array.from({ length: workers }, () => runner()));
-    if (firstError) throw firstError;
-}
-
-function normalizeZipPath(filePath) {
-    return String(filePath)
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '')
-        .replace(/\/+/g, '/');
-}
-
-function sanitizeFileName(name) {
-    return String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
-}
-
-async function updateProgress(context, percent, status) {
-    const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
-    if (typeof context?.progress === 'function') {
-        await context.progress({ percent: safePercent, status: String(status || '') });
+async function confirmCropInvalidTextures(interaction) {
+    if (typeof interaction?.confirmCrop === 'function') {
+        return Boolean(await interaction.confirmCrop());
     }
     return true;
 }
 
-function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
+async function cropTextureToSquare(filePath, targetSize) {
+    const buf = await sharp(filePath)
+        .ensureAlpha()
+        .resize(targetSize, targetSize, { fit: 'cover', kernel: sharp.kernel.nearest })
+        .png()
+        .toBuffer();
+    await fs.promises.writeFile(filePath, buf);
 }
 
-async function portPack(
-    zipBuffer,
-    displayName,
-    onProgress = () => {},
-    recolorHex = null,
-    onLog = () => {},
-    onSkySelection = null,
-    options = {}
-) {
-    if (!Buffer.isBuffer(zipBuffer)) zipBuffer = Buffer.from(zipBuffer || []);
-    if (zipBuffer.length < 4 || zipBuffer[0] !== 0x50 || zipBuffer[1] !== 0x4b) {
-        throw new Error('The uploaded file is not a valid ZIP archive.');
+function decompressBridgeDuelsZbase64(payload) {
+    const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
+    if (!parsed || parsed.t !== 'buffer' || typeof parsed.zbase64 !== 'string') {
+        throw new Error('Invalid BridgeDuels buffer payload.');
     }
-
-    const context = {
-        user: { id: 'web-client' },
-        progress: onProgress,
-        log: onLog,
-        selectSky: onSkySelection,
-        onPreviews: typeof options?.onPreviews === 'function' ? options.onPreviews : null,
-        woolToClay: Boolean(options?.woolToClay || options?.overlayWoolToClay)
-    };
-
-    return processPackFromDownload(
-        context,
-        zipBuffer,
-        String(displayName || 'resourcepack.zip'),
-        AUTO_SELECTED_RESOURCES,
-        recolorHex,
-        options?.overlayType || null
-    );
+    const raw = Buffer.from(parsed.zbase64.replace(/\s+/g, ''), 'base64');
+    return zstdDecompressSync(raw).toString('utf8');
 }
 
-module.exports = { portPack, uploadStudioAssetBuffer };
+module.exports = {
+    AUTO_SELECTED_RESOURCES,
+    VALID_SIZES,
+    FINAL_SIZE,
+    processPackFromDownload,
+    uploadStudioAssetBuffer,
+    decompressBridgeDuelsZbase64
+};
