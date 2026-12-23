@@ -1147,8 +1147,8 @@ local AssetService = game:GetService("AssetService")
 ${lines}
 `;
 
-    let taskId = null;
-    const execUrl = `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-tasks`;
+    let taskPath = null;
+    const execUrl = `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-session-tasks`;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
@@ -1160,8 +1160,8 @@ ${lines}
                 },
                 timeout: 30000
             });
-            taskId = res.data?.path?.split('/').pop() || res.data?.id;
-            if (!taskId) throw new Error('Roblox did not return Luau execution task ID');
+            taskPath = res.data?.path;
+            if (!taskPath) throw new Error('Roblox did not return Luau execution task path');
             break;
         } catch (error) {
             const status = error.response?.status;
@@ -1171,7 +1171,7 @@ ${lines}
         }
     }
 
-    const pollUrl = `${ROBLOX_API_BASE}/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}/luau-execution-tasks/${taskId}`;
+    const pollUrl = `${ROBLOX_API_BASE}/cloud/v2/${taskPath}`;
     let logsText = '';
 
     for (let attempt = 0; attempt < LUAU_POLL_ATTEMPTS; attempt++) {
@@ -1183,7 +1183,7 @@ ${lines}
                 timeout: 30000
             });
             const state = res.data?.state;
-            if (state === 'SUCCEEDED' || state === 'FAILED' || state === 'CANCELLED') {
+            if (state === 'COMPLETE' || state === 'FAILED' || state === 'CANCELLED') {
                 const logsUrl = `${pollUrl}/logs`;
                 try {
                     const logsRes = await axios.get(logsUrl, {
@@ -1192,7 +1192,7 @@ ${lines}
                     });
                     logsText = JSON.stringify(logsRes.data || '');
                 } catch (_) {}
-                if (state !== 'SUCCEEDED') {
+                if (state !== 'COMPLETE') {
                     const err = new Error(`Luau execution task ${state}`);
                     err.luauFailed = true;
                     err.cachedIds = [...ctx.cachedIds];
