@@ -265,7 +265,7 @@
 <div class="upload-dropzone" id="up-dropzone" role="button" tabindex="0" aria-label="Upload pack file">
 <input id="up-file-input" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" hidden />
 <div class="upload-drop-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
+<svg viewbox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
 </div>
 <p class="upload-drop-title">Upload your pack</p>
 <p class="upload-drop-sub">Choose a .txt, .md, or .json file or drop it here</p>
@@ -327,7 +327,7 @@
 <div class="up-images-dropzone" id="up-images-dropzone" role="button" tabindex="0" aria-label="Add pack images">
 <input id="up-images-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
 <div class="upload-drop-icon small" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
+<svg viewbox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
 </div>
 <p class="upload-drop-title">Add images <span id="up-images-count">(0/3)</span></p>
 <p class="upload-drop-sub">Choose up to 3 images or drop them here. The first one is your cover thumbnail.</p>
@@ -341,7 +341,7 @@
 <div class="up-vis-list">
 <button type="button" class="up-vis-card selected" data-visibility="private">
 <span class="up-vis-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+<svg viewbox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
 </span>
 <span class="up-vis-text">
 <strong>Private</strong>
@@ -351,7 +351,7 @@
 </button>
 <button type="button" class="up-vis-card" data-visibility="public">
 <span class="up-vis-icon" aria-hidden="true">
-<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+<svg viewbox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 </span>
 <span class="up-vis-text">
 <strong>Public</strong>
@@ -454,11 +454,42 @@
 </p>
 <!-- Global settings (gear in fixed corner, all interfaces) -->
 <div class="global-settings" id="global-settings">
-<div class="global-settings-popover hidden" id="global-settings-popover" role="dialog" aria-label="Settings"><label class="gs-row" for="overlay-wool-to-clay-toggle"> <span class="gs-label">Change wool to clay</span> <span class="gs-switch"> <input type="checkbox" id="overlay-wool-to-clay-toggle" /> <span class="gs-slider" aria-hidden="true"></span> </span> </label></div>
-<button class="global-settings-btn" id="global-settings-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="global-settings-popover"> <svg viewbox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> </button></div>
+<div class="global-settings-popover hidden" id="global-settings-popover" role="dialog" aria-modal="true" aria-label="Settings" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;background:rgba(5,7,11,0.82);backdrop-filter:blur(6px);">
+<div class="gs-modal-card" style="position:relative;width:min(640px,92vw);padding:36px 28px;border-radius:18px;background:#0f141d;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:18px;">
+<button type="button" id="global-settings-close" aria-label="Close settings" style="position:absolute;top:14px;right:14px;width:38px;height:38px;border:none;border-radius:10px;background:#dc2626;color:#ffffff;font-size:22px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">&times;</button>
+<label class="gs-row" for="overlay-wool-to-clay-toggle"> <span class="gs-label">Change wool to clay</span> <span class="gs-switch"> <input type="checkbox" id="overlay-wool-to-clay-toggle" /> <span class="gs-slider" aria-hidden="true"></span> </span> </label>
+<label class="gs-row" for="overlay-change-texture-swords-toggle"> <span class="gs-label">Change texture swords</span> <span class="gs-switch"> <input type="checkbox" id="overlay-change-texture-swords-toggle" /> <span class="gs-slider" aria-hidden="true"></span> </span> </label>
+</div>
+</div>
+<button class="global-settings-btn" id="global-settings-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="global-settings-popover"> <svg viewbox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l-.06-.06a2 2 0 1 1 2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> </button></div>
 <p>
 <script src="js/app.js?v=dark-3"></script>
 <script type="module" src="js/hero.js"></script>
 </p>
+<script>
+(function(){
+  var btn = document.getElementById('global-settings-btn');
+  var pop = document.getElementById('global-settings-popover');
+  var closeBtn = document.getElementById('global-settings-close');
+  if (!btn || !pop) return;
+  function setOpen(open) {
+    pop.classList.toggle('hidden', !open);
+    pop.style.display = open ? 'flex' : 'none';
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  setOpen(false);
+  btn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    setOpen(pop.classList.contains('hidden'));
+  });
+  if (closeBtn) closeBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    setOpen(false);
+  });
+  pop.addEventListener('click', function(e) {
+    if (e.target === pop) setOpen(false);
+  });
+})();
+</script>
 </body>
 </html>
