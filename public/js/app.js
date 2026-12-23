@@ -301,6 +301,24 @@
  const oWoolToClayToggle = $("overlay-wool-to-clay-toggle");
  if (oWoolToClayToggle) oWoolToClayToggle.checked = overlayWoolToClay;
 
+ // "Change texture swords" switch
+ const CHANGE_SWORDS_STORAGE_KEY = "kodamesh_change_texture_swords";
+ let changeTextureSwords = (() => {
+  try {
+   return localStorage.getItem(CHANGE_SWORDS_STORAGE_KEY) === "true";
+  } catch (_) {
+   return false;
+  }
+ })();
+ const changeSwordsToggle = $("change-texture-swords-toggle");
+ if (changeSwordsToggle) changeSwordsToggle.checked = changeTextureSwords;
+ changeSwordsToggle?.addEventListener("change", () => {
+  changeTextureSwords = Boolean(changeSwordsToggle.checked);
+  try {
+   localStorage.setItem(CHANGE_SWORDS_STORAGE_KEY, String(changeTextureSwords));
+  } catch (_) {}
+ });
+
  // Studio elements
  const sEyebrow = $("studio-eyebrow");
  const sHeading = $("studio-heading");
@@ -375,6 +393,7 @@
  const api = p => API_BASE_URL + p;
 
  const PACK_ITEM_FILES = [
+  "stone_sword.png",
   "apple_golden.png", "bow_pulling_0.png", "bow_pulling_1.png", "bow_pulling_2.png",
   "bow_standby.png", "diamond.png", "diamond_sword.png", "diamond_pickaxe.png",
   "diamond_axe.png", "emerald.png", "ender_pearl.png", "gold_sword.png",
@@ -1179,6 +1198,7 @@
    setTarget(BAR_PREPARE_END, "Uploading resource pack");
    const form = new FormData();
    form.append("pack", uploadFile, file.name);
+   form.append("changeSwords", String(changeTextureSwords));
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
