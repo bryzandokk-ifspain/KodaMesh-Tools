@@ -1299,11 +1299,14 @@ function detectCrosshairCrop(width, height) {
     return { left: 0, top: 0, width: size, height: size };
 }
 
-function normalizeRecolorConfig(recolorHex) {
-    if (!recolorHex) return null;
-    const clean = String(recolorHex).replace(/^#/, '').trim();
+// Accepts a HEX string or the { hex, mode, items } object sent by server.js.
+function normalizeRecolorConfig(recolor) {
+    if (!recolor) return null;
+    const isObject = typeof recolor === 'object';
+    const clean = String((isObject ? recolor.hex : recolor) || '').replace(/^#/, '').trim();
     if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-    return { hex: clean.toLowerCase(), items: null };
+    const items = isObject && Array.isArray(recolor.items) ? new Set(recolor.items) : null;
+    return { hex: clean.toLowerCase(), items };
 }
 
 async function applyRecolorToPngFile(filePath, cfg) {
@@ -1359,7 +1362,36 @@ function decompressBridgeDuelsZbase64(payload) {
     return zstdDecompressSync(raw).toString('utf8');
 }
 
+// Entry point used by server.js: adapts its arguments to processPackFromDownload.
+async function portPack(
+    sourceZipBuffer,
+    displayName,
+    onProgress,
+    recolorConfig = null,
+    onLog = null,
+    selectSky = null,
+    options = {}
+) {
+    const interaction = {
+        progress: (percent, status) => onProgress?.({ percent, status }),
+        log: onLog,
+        selectSky,
+        onPreviews: options.onPreviews,
+        woolToClay: Boolean(options.woolToClay || options.overlayWoolToClay)
+    };
+
+    return processPackFromDownload(
+        interaction,
+        sourceZipBuffer,
+        displayName,
+        AUTO_SELECTED_RESOURCES,
+        recolorConfig,
+        options.overlayType || null
+    );
+}
+
 module.exports = {
+    portPack,
     AUTO_SELECTED_RESOURCES,
     VALID_SIZES,
     FINAL_SIZE,
