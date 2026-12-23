@@ -246,6 +246,13 @@ const IMAGE_MAPPINGS = {
     'fireball.png': { mesh: ['FireballMesh'], texture: ['FireballTexture', 'FireballVPImage'] }
 };
 
+// "Change texture swords": stone_sword replaces iron_sword in the Sword fields,
+// iron_sword moves to the GoldSword fields, and gold_sword is not used.
+const SWAPPED_SWORD_MAPPINGS = {
+    'stone_sword.png': IMAGE_MAPPINGS['iron_sword.png'],
+    'iron_sword.png': IMAGE_MAPPINGS['gold_sword.png']
+};
+
 const AUTO_SELECTED_RESOURCES = [
     ...REQUIRED_IMAGES.map(imageName => `item:${imageName}`),
     ...WOOL_IMAGES.map(woolName => `wool:${woolName}`),
@@ -546,7 +553,11 @@ async function runPackJob(
     }
 
     const selectedSet = new Set(selectedResources || []);
-    const selectedItemImages = REQUIRED_IMAGES.filter(imageName => selectedSet.has(`item:${imageName}`));
+    const changeSwords = Boolean(interaction?.changeSwords);
+    const imageMappings = changeSwords ? { ...IMAGE_MAPPINGS, ...SWAPPED_SWORD_MAPPINGS } : IMAGE_MAPPINGS;
+    const selectedItemImages = REQUIRED_IMAGES
+        .filter(imageName => selectedSet.has(`item:${imageName}`))
+        .map(imageName => (changeSwords && imageName === 'gold_sword.png' ? 'stone_sword.png' : imageName));
     const selectedWoolImages = WOOL_IMAGES.filter(woolName => selectedSet.has(`wool:${woolName}`));
     const skySelected = selectedSet.has('sky');
     const crosshairSelected = selectedSet.has('crosshair');
@@ -641,8 +652,10 @@ async function runPackJob(
             await updateProgress(interaction, 8, `Applying Hue Shift to item textures (#${recolorHex})...`);
             const recolorCfg = normalizeRecolorConfig(recolorHex);
             if (recolorCfg) {
+                // stone_sword takes the place of gold_sword, so it follows that checkbox.
                 const targetItems = recolorCfg.items
-                    ? availableItemImages.filter(imageName => recolorCfg.items.has(imageName))
+                    ? availableItemImages.filter(imageName =>
+                        recolorCfg.items.has(imageName === 'stone_sword.png' ? 'gold_sword.png' : imageName))
                     : availableItemImages;
                 await Promise.all(
                     targetItems.map(imageName => applyRecolorToPngFile(path.join(imagesDir, imageName), recolorCfg))
@@ -678,7 +691,7 @@ async function runPackJob(
 
         mark('read');
 
-        const meshRequired = availableItemImages.filter(imageName => IMAGE_MAPPINGS[imageName]?.mesh?.length > 0);
+        const meshRequired = availableItemImages.filter(imageName => imageMappings[imageName]?.mesh?.length > 0);
         const skyExpected = Boolean(skyChoice);
         const totalUnits = Math.max(
             1,
@@ -700,13 +713,13 @@ async function runPackJob(
         const textureJobs = [];
 
         const sortedItems = [...availableItemImages].sort((a, b) =>
-            Number(Boolean(IMAGE_MAPPINGS[b]?.mesh?.length)) - Number(Boolean(IMAGE_MAPPINGS[a]?.mesh?.length))
+            Number(Boolean(imageMappings[b]?.mesh?.length)) - Number(Boolean(imageMappings[a]?.mesh?.length))
         );
 
         await runWithConcurrency(sortedItems, CONCURRENCY, async imageName => {
             const imagePath = path.join(imagesDir, imageName);
             const baseName = path.basename(imageName, '.png');
-            const mapping = IMAGE_MAPPINGS[imageName];
+            const mapping = imageMappings[imageName];
             const needsMesh = mapping?.mesh?.length > 0;
 
             const metadata = await sharp(imagePath).metadata();
@@ -880,7 +893,7 @@ async function runPackJob(
         mark('uploaded');
 
         const meshItems = availableItemImages
-            .filter(imageName => IMAGE_MAPPINGS[imageName]?.mesh?.length > 0 && generatedAssets[imageName]?.modelId)
+            .filter(imageName => imageMappings[imageName]?.mesh?.length > 0 && generatedAssets[imageName]?.modelId)
             .map(imageName => ({ imageName, modelId: generatedAssets[imageName].modelId }));
 
         const meshIds = await resolveMeshIds(ctx, meshItems);
@@ -888,7 +901,7 @@ async function runPackJob(
 
         const packData = { ...BASE_PACK };
         for (const imageName of availableItemImages) {
-            const mapping = IMAGE_MAPPINGS[imageName];
+            const mapping = imageMappings[imageName];
             const asset = generatedAssets[imageName];
             if (!mapping || !asset) continue;
             for (const field of mapping.texture) {
@@ -1377,7 +1390,8 @@ async function portPack(
         log: onLog,
         selectSky,
         onPreviews: options.onPreviews,
-        woolToClay: Boolean(options.woolToClay || options.overlayWoolToClay)
+        woolToClay: Boolean(options.woolToClay || options.overlayWoolToClay),
+        changeSwords: Boolean(options.changeSwords)
     };
 
     return processPackFromDownload(
