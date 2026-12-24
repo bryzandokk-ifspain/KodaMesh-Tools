@@ -3,7 +3,12 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const fsp = fs.promises;
-const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+// Accepts a pasted `psql '...'` command or quotes. sslmode is removed because it
+// would override the `ssl` option used below.
+const RAW_DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+const DATABASE_URL = (RAW_DATABASE_URL.match(/postgres(?:ql)?:\/\/[^\s'"]+/i)?.[0] || RAW_DATABASE_URL)
+  .replace(/([?&])sslmode=[^&]*&?/i, '$1')
+  .replace(/[?&]$/, '');
 const MAX_PACKS = Math.max(20, Number(process.env.CREATOR_PACKS_MAX || 500));
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
