@@ -12,6 +12,7 @@ process.on('uncaughtException', error => console.error('[UNCAUGHT EXCEPTION]', e
 
 const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 const libraryStore = require('./library-store');
+const creatorPacksStore = require('./creator-packs-store');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -170,6 +171,68 @@ app.post('/api/library', libraryWriteLimiter, express.json({ limit: '2mb' }), as
     job.libraryId = null;
     console.error('[LIBRARY SAVE]', error);
     res.status(500).json({ error: 'Could not save this pack to the library.' });
+  }
+});
+// ---------------------------------------------------------------------------
+
+// ---------- Creator Packs ----------
+const PACK_IMAGE_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+app.get('/api/creator-packs', libraryReadLimiter, async (req, res) => {
+  try {
+    const data = await creatorPacksStore.listPacks({
+      query: cleanText(req.query?.q, 100),
+      ownerId: cleanText(req.query?.ownerId, 100),
+      limit: req.query?.limit,
+      offset: req.query?.offset
+    });
+    res.json({ success: true, items: data.items });
+  } catch (error) {
+    console.error('[CREATOR PACKS LIST]', error);
+    res.status(500).json({ error: 'Could not load Creator Packs.' });
+  }
+});
+
+app.get('/api/creator-packs/:id', libraryReadLimiter, async (req, res) => {
+  try {
+    const pack = await creatorPacksStore.getPack(req.params.id, cleanText(req.query?.ownerId, 100));
+    if (!pack) return res.status(404).json({ error: 'Pack not found.' });
+    res.json({ success: true, pack });
+  } catch (error) {
+    console.error('[CREATOR PACKS GET]', error);
+    res.status(500).json({ error: 'Could not load this pack.' });
+  }
+});
+
+// Own JSON parser: preview images are larger than the global 8kb limit.
+app.post('/api/creator-packs', libraryWriteLimiter, express.json({ limit: '15mb' }), async (req, res) => {
+  const body = req.body || {};
+  const name = cleanText(body.name, 80);
+  const creator = cleanText(body.creator, 60);
+  const rawJson = String(body.rawJson || '');
+  if (!name || !creator || !rawJson.trim()) {
+    return res.status(400).json({ error: 'Name, creator and JSON are required.' });
+  }
+  if (rawJson.length > 500_000) return res.status(400).json({ error: 'The JSON is too large.' });
+
+  try {
+    const pack = await creatorPacksStore.addPack({
+      ownerId: cleanText(body.ownerId, 100),
+      name,
+      creator,
+      summary: cleanText(body.summary, 200),
+      description: String(body.description || '').replace(/[<>]/g, '').trim().slice(0, 4000),
+      resolution: cleanText(body.resolution, 12) || '16x',
+      tags: (Array.isArray(body.tags) ? body.tags : []).map(t => cleanText(t, 30)).filter(Boolean).slice(0, 5),
+      images: (Array.isArray(body.images) ? body.images : []).filter(i => PACK_IMAGE_RE.test(String(i))).slice(0, 3),
+      visibility: body.visibility === 'public' ? 'public' : 'private',
+      rawJson,
+      objectCount: Math.max(0, Number(body.objectCount) || 0)
+    });
+    res.json({ success: true, pack });
+  } catch (error) {
+    console.error('[CREATOR PACKS SAVE]', error);
+    res.status(500).json({ error: 'Could not save pack.' });
   }
 });
 // ---------------------------------------------------------------------------
