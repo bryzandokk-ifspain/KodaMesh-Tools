@@ -938,7 +938,10 @@ async function runPackJob(
         const uniqueAssetIds = [...new Set(assetIdsToShare.map(String))];
         if (uniqueAssetIds.length > 0) {
             await updateProgress(interaction, 92, 'Sharing generated assets in Roblox...');
-            await grantAssetPermissions(uniqueAssetIds, interaction);
+            // Wait 5 s at most; whatever is left finishes in the background.
+            const pending = [...uniqueAssetIds, ...ctx.openUse];
+            ctx.openUse.clear();
+            await Promise.race([grantAssetPermissions(pending, interaction), sleep(5000)]);
         }
         mark('permissions');
 
@@ -1234,28 +1237,27 @@ ${lines}
     return results;
 }
 
+// Grants the experience "Use" on the assets, up to 50 per request. Never throws:
+// a failure is only logged, so it cannot break a conversion.
 async function grantAssetPermissions(assetIds, interaction) {
     const apiKey = process.env.ROBLOX_API_KEY;
     if (!apiKey || !assetIds.length) return;
 
-    const unique = [...new Set(assetIds.map(String).filter(id => /^\d+$/.test(id)))];
-    if (!unique.length) return;
+    const unique = [...new Set(assetIds.map(String).filter(id => /^\d+$/.test(id) && id !== '0'))];
+    const batches = [];
+    for (let i = 0; i < unique.length; i += 50) batches.push(unique.slice(i, i + 50));
 
-    const url = `${ROBLOX_API_BASE}/cloud/v2/assets`;
-    await runWithConcurrency(unique, 6, async assetId => {
-        for (let attempt = 0; attempt <= 1; attempt++) {
+    await Promise.all(batches.map(async batch => {
+        for (let attempt = 0; attempt <= 2; attempt++) {
             try {
                 await permissionLimiter.acquire();
-                await axios.patch(
-                    `${url}/${assetId}/permissions`,
+                const res = await axios.patch(
+                    `${ROBLOX_API_BASE}/asset-permissions-api/v1/assets/permissions`,
                     {
-                        requests: [
-                            {
-                                subjectType: 'Universe',
-                                subjectId: String(UNIVERSE_ID),
-                                action: 'Use'
-                            }
-                        ]
+                        subjectType: 'Universe',
+                        subjectId: String(UNIVERSE_ID),
+                        action: 'Use',
+                        requests: batch.map(id => ({ assetId: Number(id), grantToDependencies: true }))
                     },
                     {
                         headers: {
@@ -1265,15 +1267,25 @@ async function grantAssetPermissions(assetIds, interaction) {
                         timeout: 15000
                     }
                 );
-                break;
+                if (res?.data?.errors?.length) {
+                    console.warn('[PERMISSIONS] Not shared:', JSON.stringify(res.data.errors).slice(0, 500));
+                }
+                return;
             } catch (error) {
                 const status = error.response?.status;
                 if (status === 429) permissionLimiter.penalize(getRetryAfterMs(error));
-                if (attempt === 1) break;
-                await sleep(350);
+                const retryable = !status || status === 429 || status >= 500;
+                if (!retryable || attempt === 2) {
+                    console.warn(
+                        `[PERMISSIONS] Request failed (${status || error.message}):`,
+                        JSON.stringify(error.response?.data || '').slice(0, 300)
+                    );
+                    return;
+                }
+                await sleep(1000);
             }
         }
-    });
+    }));
 }
 
 function normalizeZipPath(entryPath) {
