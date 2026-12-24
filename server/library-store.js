@@ -14,7 +14,12 @@ const fsp = fs.promises;
 //    En Render free ese disco es temporal: se borra en cada deploy/reinicio.
 // ---------------------------------------------------------------------------
 
-const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+// Accepts a pasted `psql '...'` command or quotes. sslmode is removed because it
+// would override the `ssl` option used below.
+const RAW_DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+const DATABASE_URL = (RAW_DATABASE_URL.match(/postgres(?:ql)?:\/\/[^\s'"]+/i)?.[0] || RAW_DATABASE_URL)
+  .replace(/([?&])sslmode=[^&]*&?/i, '$1')
+  .replace(/[?&]$/, '');
 const MAX_ITEMS = Math.max(10, Number(process.env.LIBRARY_MAX_ITEMS || 300));
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
