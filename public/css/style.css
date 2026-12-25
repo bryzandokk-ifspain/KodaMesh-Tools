@@ -3,16 +3,16 @@
 
 :root{
   --on-gold:#ffffff;
-  --white:#1f2228;        /* paneles / tarjetas */
-  --surface:#090d13;      /* fondos secundarios */
-  --base:#151410;
-  --base-strong:#1a1915;
-  --base-tint:#1f2228;
-  --gold:#c9ba7a;
-  --ink:#e9eef7;
-  --muted:#93a1b8;
-  --line:#1f2b3e;
-  --line-soft:#162033;
+  --white:#221d10;        /* paneles / tarjetas */
+  --surface:#17130b;      /* fondos secundarios */
+  --base:#14110a;
+  --base-strong:#1c170c;
+  --base-tint:#221d10;
+  --gold:#ffc93c;
+  --ink:#fff8e7;
+  --muted:#b9ae92;
+  --line:#3d331b;
+  --line-soft:#2e2714;
   --font-title:"Luckiest Guy",Arial,sans-serif;
   --font-body:MCTen,Arial,sans-serif;
 }
@@ -1294,7 +1294,7 @@ button{color:inherit}
   position:relative;
   display:block;
   flex-shrink:0;
-  background-color:#141b27;
+  background-color:#221d10;
   background-image:
     linear-gradient(45deg,var(--base-strong) 25%,transparent 25%),
     linear-gradient(-45deg,var(--base-strong) 25%,transparent 25%),
@@ -1395,13 +1395,13 @@ button{color:inherit}
 html, body{
   min-height:100%;
   background:
-    radial-gradient(circle at 50% 32%, #0e1626 0%, var(--base) 72%),
+    radial-gradient(circle at 50% 32%, #1c170c 0%, var(--base) 72%),
     var(--base);
   background-attachment:fixed;
 }
-.nav-button{box-shadow:0 0 0 0 rgba(201,186,122,0);transition:box-shadow .2s ease,background .15s ease,border-color .15s ease}
-.nav-button:hover:not(:disabled),.nav-button.active{box-shadow:0 0 18px rgba(201,186,122,.35)}
-.dropzone,.workspace,.recolor-workspace,.library-card{box-shadow:0 0 0 1px rgba(201,186,122,.06)}
+.nav-button{box-shadow:0 0 0 0 rgba(255,201,60,0);transition:box-shadow .2s ease,background .15s ease,border-color .15s ease}
+.nav-button:hover:not(:disabled),.nav-button.active{box-shadow:0 0 18px rgba(255,201,60,.35)}
+.dropzone,.workspace,.recolor-workspace,.library-card{box-shadow:0 0 0 1px rgba(255,201,60,.06)}
 
 /* Topbar: logo / nav / buscador / upload bloqueado */
 .topbar{justify-content:space-between;gap:14px}
@@ -1410,14 +1410,14 @@ html, body{
 .navigation{margin-right:auto;margin-left:6px;justify-content:flex-start}
 .nav-search{
   display:inline-flex;align-items:center;gap:10px;min-width:230px;padding:9px 14px;
-  border:1px solid var(--line);border-radius:999px;background:rgba(13,18,25,.85);
+  border:1px solid var(--line);border-radius:999px;background:rgba(23,19,11,.85);
   color:var(--muted);font-size:12px;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease
 }
-.nav-search:hover{border-color:var(--gold-strong);box-shadow:0 0 16px rgba(201,186,122,.25)}
+.nav-search:hover{border-color:var(--gold-strong);box-shadow:0 0 16px rgba(255,201,60,.25)}
 .nav-search kbd{margin-left:auto;padding:2px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:10px;color:var(--muted)}
 .nav-upload{
   display:inline-flex;align-items:center;gap:8px;padding:9px 16px;
-  border:1px solid var(--line);border-radius:999px;background:rgba(13,18,25,.85);
+  border:1px solid var(--line);border-radius:999px;background:rgba(23,19,11,.85);
   color:var(--muted);font-size:12px;opacity:.6;cursor:not-allowed
 }
 
@@ -1428,9 +1428,9 @@ html, body{
 .hero-light{
   position:absolute;inset:0;pointer-events:none;
   background:
-    conic-gradient(from 180deg at 50% -6%, transparent 168deg, rgba(255,235,190,.16) 180deg, transparent 192deg),
-    radial-gradient(ellipse 38% 55% at 50% 4%, rgba(255,235,190,.16), transparent 70%),
-    radial-gradient(ellipse 75% 45% at 50% 85%, rgba(201,186,122,.16), transparent 75%);
+    conic-gradient(from 180deg at 50% -6%, transparent 168deg, rgba(255,201,60,.16) 180deg, transparent 192deg),
+    radial-gradient(ellipse 38% 55% at 50% 4%, rgba(255,201,60,.16), transparent 70%),
+    radial-gradient(ellipse 75% 45% at 50% 85%, rgba(255,201,60,.16), transparent 75%);
 }
 #hero-canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}
 #hero-canvas:active{cursor:grabbing}
@@ -1441,23 +1441,23 @@ html, body{
   margin:0;font-family:var(--font-title);font-weight:400;font-size:clamp(26px,3.6vw,48px);
   line-height:1.04;color:var(--ink);text-shadow:0 4px 24px rgba(0,0,0,.65)
 }
-.hero-copy h1 span{color:#d9cfae}
+.hero-copy h1 span{color:#fff8e7}
 .hero-actions{margin-top:14px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto}
 .hero-search{
   display:flex;align-items:center;gap:8px;width:min(320px,82vw);padding:0 14px;
-  border:1px solid rgba(255,255,255,.12);border-radius:13px;background:rgba(13,18,25,.28);color:var(--muted);
+  border:1px solid rgba(255,255,255,.12);border-radius:13px;background:rgba(23,19,11,.28);color:var(--muted);
   backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)
 }
 .hero-search input{flex:1;padding:10px 0;border:0;outline:0;background:transparent;color:var(--ink);font-size:12px}
 .hero-search:focus-within{border-color:rgba(255,255,255,.28);box-shadow:none}
 .hero-browse{
-  padding:10px 18px;border:0;border-radius:13px;background:#c9b97d;color:#15120a;
+  padding:10px 18px;border:0;border-radius:13px;background:#ffc93c;color:#14110a;
   font-size:12px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease
 }
-.hero-browse:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(201,185,125,.35)}
+.hero-browse:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(255,201,60,.35)}
 .hero-tag{
-  position:absolute;padding:6px 14px;border:1px solid rgba(201,186,122,.35);border-radius:999px;
-  background:rgba(16,28,48,.6);color:#9cc0ff;font-size:12px;letter-spacing:.06em;pointer-events:none;
+  position:absolute;padding:6px 14px;border:1px solid rgba(255,201,60,.35);border-radius:999px;
+  background:rgba(34,29,16,.6);color:#fff8e7;font-size:12px;letter-spacing:.06em;pointer-events:none;
   animation:tagFloat 6s ease-in-out infinite
 }
 .tag-a{left:12%;top:58%;transform:rotate(-6deg)}
@@ -1469,20 +1469,16 @@ body.on-landing{overflow:hidden}
 
 .api-usage{
   position:absolute;left:8%;top:58%;transform:translateY(-50%);z-index:5;
-  width:172px;height:172px;border:2px solid #333338;border-radius:50%;background:#1c1c1f;
+  width:172px;height:172px;border:2px solid #ffc93c;border-radius:50%;background:#221d10;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
-  color:#f4f4f5;font-family:system-ui,sans-serif;pointer-events:none
+  color:#fff8e7;font-family:var(--font-title);pointer-events:none
 }
-.api-usage::after{
-  content:"";position:absolute;top:9px;right:39px;width:11px;height:11px;border-radius:50%;background:#64676f
-}
-.api-usage strong{font-size:30px;font-weight:800}
-.api-usage span{font-size:15px;font-weight:700}
+.api-usage strong{font-size:42px;font-weight:400;line-height:1}
+.api-usage span{font-size:22px;font-weight:400}
 @media (max-width:820px){
   .api-usage{left:12px;top:auto;bottom:90px;transform:none;width:96px;height:96px;gap:4px}
-  .api-usage::after{top:4px;right:21px;width:7px;height:7px}
-  .api-usage strong{font-size:17px}
-  .api-usage span{font-size:10px}
+  .api-usage strong{font-size:24px}
+  .api-usage span{font-size:13px}
 }
 
 @media (max-width:820px){
@@ -1557,7 +1553,7 @@ body.on-landing{overflow:hidden}
   padding:7px 10px 7px 8px;
   border:1px solid rgba(255,255,255,.07);
   border-radius:26px;
-  background:rgba(14,19,28,.42);
+  background:rgba(23,19,11,.42);
   -webkit-backdrop-filter:blur(18px) saturate(140%);
   backdrop-filter:blur(18px) saturate(140%);
   box-shadow:0 10px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04);
@@ -1595,7 +1591,7 @@ body.on-landing{overflow:hidden}
 /* Menú de Tools con el mismo cristal */
 .studio-dropdown{
   border:1px solid rgba(255,255,255,.09);
-  background:rgba(14,19,28,.72);
+  background:rgba(23,19,11,.72);
   -webkit-backdrop-filter:blur(18px) saturate(140%);
   backdrop-filter:blur(18px) saturate(140%);
   box-shadow:0 14px 34px rgba(0,0,0,.5);
@@ -1604,17 +1600,17 @@ body.on-landing{overflow:hidden}
 
 
 /* ================= SIN BORDES AZULES · CRISTAL + DORADO (Home y todos los Tools) =================
-   1) Lo que antes era azul pasa a dorado (#c9ba7a): acentos, barras de progreso, puntos, iconos...
+   1) Lo que antes era azul pasa a dorado (#ffc93c): acentos, barras de progreso, puntos, iconos...
    2) Los botones no tienen borde: son cristal transparente borroso, o dorado en las acciones principales. */
 :root{
-  --gold:#c9ba7a;
-  --gold-strong:#d8cc95;
-  --gold-tint:rgba(201,186,122,.12);
-  --on-gold:#17140a;
-  --gold:#c9ba7a;
-  --gold-strong:#d8cc95;
-  --on-gold:#17140a;
-  --gold-tint:rgba(201,186,122,.16);
+  --gold:#ffc93c;
+  --gold-strong:#ffd766;
+  --gold-tint:rgba(255,201,60,.12);
+  --on-gold:#14110a;
+  --gold:#ffc93c;
+  --gold-strong:#ffd766;
+  --on-gold:#14110a;
+  --gold-tint:rgba(255,201,60,.16);
   --glass:rgba(255,255,255,.07);
   --glass-hover:rgba(255,255,255,.12);
   --glass-active:rgba(255,255,255,.17);
@@ -1662,7 +1658,7 @@ body.on-landing{overflow:hidden}
 }
 .global-settings-btn.open{border-color:transparent;background:var(--glass-active);color:var(--gold)}
 .global-settings-btn:focus-visible,
-.gs-switch input:focus-visible + .gs-slider{outline:2px solid rgba(201,186,122,.7)}
+.gs-switch input:focus-visible + .gs-slider{outline:2px solid rgba(255,201,60,.7)}
 .studio-action-btn:disabled{background:var(--glass);color:var(--muted)}
 .studio-swatch-btn{border-color:transparent}
 .studio-swatch-btn:hover{border-color:transparent;transform:scale(1.14)}
@@ -1683,7 +1679,7 @@ body.on-landing{overflow:hidden}
 .copy-button:hover:not(:disabled),
 .library-copy-btn:hover{
   background:var(--gold-strong);
-  box-shadow:0 8px 26px rgba(201,186,122,.28);
+  box-shadow:0 8px 26px rgba(255,201,60,.28);
   transform:translateY(-1px);
 }
 /* Sin archivo / sin permiso: el botón dorado pasa a cristal apagado */
@@ -1714,17 +1710,17 @@ body.on-landing{overflow:hidden}
 
 /* ---- Zona de arrastre y paneles: sin bordes azules ---- */
 .dropzone{border:2px dashed rgba(255,255,255,.16);background:rgba(255,255,255,.02)}
-.dropzone:hover,.dropzone.dragover{border-color:rgba(201,186,122,.55);background:rgba(201,186,122,.06)}
+.dropzone:hover,.dropzone.dragover{border-color:rgba(255,201,60,.55);background:rgba(255,201,60,.06)}
 .terminal-panel,.studio-canvas-stage{border:1px solid rgba(255,255,255,.09)}
 .results-modal,.sky-modal{
   border:1px solid rgba(255,255,255,.09);
-  background:rgba(13,18,25,.82);
+  background:rgba(23,19,11,.82);
   -webkit-backdrop-filter:blur(18px) saturate(140%);
   backdrop-filter:blur(18px) saturate(140%);
 }
 .recolor-mode-menu{
   border:1px solid rgba(255,255,255,.09);
-  background:rgba(13,18,25,.86);
+  background:rgba(23,19,11,.86);
   -webkit-backdrop-filter:blur(16px);
   backdrop-filter:blur(16px);
 }
@@ -1735,7 +1731,7 @@ body.on-landing{overflow:hidden}
 .recolor-color-box:hover{border-color:var(--line)}
 .library-search:focus,
 .studio-select:focus,
-.studio-hex-input:focus{border-color:rgba(201,186,122,.55)}
+.studio-hex-input:focus{border-color:rgba(255,201,60,.55)}
 
 
 /* ================= LIMPIEZA: quitar borde raro en Home, Overlay y Recolor ================= */
@@ -1763,7 +1759,7 @@ body.on-landing{overflow:hidden}
 }
 .nav-upload:hover{
   background:var(--gold-strong) !important;
-  box-shadow:0 6px 20px rgba(201,186,122,.28);
+  box-shadow:0 6px 20px rgba(255,201,60,.28);
   transform:translateY(-1px);
 }
 
@@ -1812,14 +1808,14 @@ body.on-landing{overflow:hidden}
   border:1px solid rgba(255,255,255,.09);
   border-radius:14px;
   overflow:hidden;
-  background:rgba(14,19,28,.75);
+  background:rgba(23,19,11,.75);
   cursor:pointer;
   text-align:left;
   padding:0;
   transition:border-color .15s ease,transform .15s ease,box-shadow .2s ease;
 }
 .cp-card:hover{
-  border-color:rgba(201,186,122,.55);
+  border-color:rgba(255,201,60,.55);
   transform:translateY(-2px);
   box-shadow:0 12px 28px rgba(0,0,0,.45);
 }
@@ -1835,7 +1831,7 @@ body.on-landing{overflow:hidden}
   aspect-ratio:16/9;
   display:grid;
   place-items:center;
-  background:rgba(201,186,122,.08);
+  background:rgba(255,201,60,.08);
   color:var(--gold);
   font-family:var(--font-title);
   font-size:20px;
@@ -1905,7 +1901,7 @@ body.on-landing{overflow:hidden}
   padding:22px 24px 20px;
   border:1px solid rgba(255,255,255,.11);
   border-radius:16px;
-  background:rgba(14,19,28,.94);
+  background:rgba(23,19,11,.94);
   -webkit-backdrop-filter:blur(20px) saturate(140%);
   backdrop-filter:blur(20px) saturate(140%);
   box-shadow:0 24px 60px rgba(0,0,0,.65);
@@ -1958,8 +1954,8 @@ body.on-landing{overflow:hidden}
 }
 .upload-dropzone:hover,.upload-dropzone.dragover,
 .up-images-dropzone:hover,.up-images-dropzone.dragover{
-  border-color:rgba(201,186,122,.6);
-  background:rgba(201,186,122,.08);
+  border-color:rgba(255,201,60,.6);
+  background:rgba(255,201,60,.08);
 }
 .up-images-dropzone{min-height:110px;padding:18px}
 .upload-drop-icon{
@@ -1990,7 +1986,7 @@ body.on-landing{overflow:hidden}
   font-size:12px;
   outline:none;
 }
-.up-input:focus,.up-textarea:focus,.up-select:focus{border-color:rgba(201,186,122,.6)}
+.up-input:focus,.up-textarea:focus,.up-select:focus{border-color:rgba(255,201,60,.6)}
 .up-textarea{resize:vertical;min-height:92px}
 .up-select{max-width:140px;cursor:pointer}
 
@@ -2004,7 +2000,7 @@ body.on-landing{overflow:hidden}
   font-size:11px;
   cursor:pointer;
 }
-.up-tag-chip:hover{background:rgba(255,255,255,.12);border-color:rgba(201,186,122,.45)}
+.up-tag-chip:hover{background:rgba(255,255,255,.12);border-color:rgba(255,201,60,.45)}
 .up-tag-chip.selected{background:var(--gold-tint);border-color:var(--gold);color:var(--gold)}
 
 .up-images-hint{margin:12px 0 8px;font-size:11px;color:var(--muted)}
@@ -2049,9 +2045,9 @@ body.on-landing{overflow:hidden}
 }
 .up-vis-card:hover{background:rgba(255,255,255,.09)}
 .up-vis-card.selected{
-  background:#f8fafc;
-  color:#0f172a;
-  border-color:#f8fafc;
+  background:#fff8e7;
+  color:#1c170c;
+  border-color:#fff8e7;
 }
 .up-vis-icon{display:grid;place-items:center;flex-shrink:0}
 .up-vis-text{display:flex;flex-direction:column;gap:3px;flex:1}
@@ -2094,7 +2090,7 @@ body.on-landing{overflow:hidden}
 
 /* Creator Pack Detail Modal */
 .creator-pack-detail-modal{width:min(640px,100%);padding:0;overflow:hidden}
-.cp-detail-cover-wrap{position:relative;background:#0b0f17}
+.cp-detail-cover-wrap{position:relative;background:#17130b}
 .cp-detail-cover{width:100%;max-height:300px;object-fit:cover;display:block}
 .cp-detail-gallery{display:flex;gap:8px;padding:10px 14px;overflow-x:auto}
 .cp-detail-gallery:empty{display:none}
@@ -2116,3 +2112,25 @@ body.on-landing{overflow:hidden}
 }
 .cp-detail-actions{margin-top:18px;display:flex;gap:10px}
 .cp-copy-json-btn{width:100%;margin-top:0;padding:13px 18px;font-size:13px}
+
+/* ===== Paleta "Oro vivo" ===== */
+:root{--gold:#ffc93c;--gold-strong:#ffd766;--orange:#ff7a2f;--on-gold:#14110a;--ink:#fff8e7;--gold-tint:rgba(255,201,60,.16)}
+
+.browse-button,.copy-button,.primary-button,.nav-upload,.hero-browse,.recolor-submit-button,
+.recolor-mini-btn,.up-next-btn,.up-back-btn,.studio-action-btn,.global-settings-btn,
+.modal-close,.remove-file,
+.library-tab-btn.active,.studio-tool-btn.active,.upload-step-btn.active,.recolor-mode-option.selected,.up-vis-card.selected{
+  background:var(--gold)!important;border-color:var(--gold)!important;color:var(--on-gold)!important
+}
+.browse-button *,.copy-button *,.primary-button *,.nav-upload *,.hero-browse *,.recolor-submit-button *,
+.recolor-mode-option.selected *,.up-vis-card.selected *{color:var(--on-gold)!important}
+
+.browse-button:hover,.copy-button:hover,.primary-button:not(:disabled):hover,.nav-upload:hover,.hero-browse:hover,
+.recolor-submit-button:not(:disabled):hover,.recolor-mini-btn:hover,.up-next-btn:hover,.up-back-btn:hover,
+.studio-action-btn:hover,.global-settings-btn:hover,.modal-close:hover,.remove-file:hover{
+  box-shadow:0 0 0 3px rgba(255,122,47,.55)
+}
+.nav-button:hover,.nav-button.active,.nav-search:hover,.studio-dropdown-item:hover,.up-tag-chip:hover{
+  border-color:var(--orange)!important;color:#fff!important
+}
+.hidden.up-back-btn{display:none!important}
