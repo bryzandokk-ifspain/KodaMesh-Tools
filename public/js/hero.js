@@ -14,9 +14,9 @@ const PITCH_SIGN = MODEL_FLIP ? -1 : 1; // arriba/abajo según hacia dónde mire
 /* ====== ESPADAS: cada una es un .glb distinto con su propia espada ====== */
 // La primera es la que aparece seleccionada al entrar.
 const SKINS = [
-  { id: 'sword1', label: 'Sword 1', model: 'assets/models/character.glb',  icon: 'assets/swords/Meshpart2_diff.png' },
-  { id: 'sword2', label: 'Sword 2', model: 'assets/models/character1.glb', icon: 'assets/swords/Meshpart3_diff.png' },
-  { id: 'sword3', label: 'Sword 3', model: 'assets/models/character2.glb', icon: 'assets/swords/Meshpart1_diff.png' }
+  { id: 'sword1', label: 'Sword 1', texture: '16×16', model: 'assets/models/character.glb',  icon: 'assets/swords/Meshpart2_diff.png' },
+  { id: 'sword2', label: 'Sword 2', texture: '32×32', model: 'assets/models/character1.glb', icon: 'assets/swords/Meshpart3_diff.png' },
+  { id: 'sword3', label: 'Sword 3', texture: '128×128', model: 'assets/models/character2.glb', icon: 'assets/swords/Meshpart1_diff.png' }
 ];
 
 /* ====== ONDA al cambiar de espada ====== */
@@ -449,7 +449,15 @@ function init() {
   picker.setAttribute('aria-label', 'Sword');
   const buttons = [];
   let shown = -1, wanted = -1, selectToken = 0;
-  const setPressed = (i) => buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+  // Etiqueta "Sword texture" junto al personaje
+  const textureTag = document.createElement('div');
+  textureTag.className = 'sword-texture-tag';
+  textureTag.innerHTML = '<span>Sword texture</span><strong></strong>';
+
+  const setPressed = (i) => {
+    buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+    textureTag.querySelector('strong').textContent = SKINS[i]?.texture || '';
+  };
 
   async function selectSkin(index, first = false) {
     if (index === wanted) return;
@@ -485,6 +493,7 @@ function init() {
     buttons.push(b);
   });
   host.appendChild(picker);
+  host.appendChild(textureTag);
   selectSkin(0, true);
 
   addEventListener('pointermove', (e) => {
