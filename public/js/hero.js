@@ -451,7 +451,7 @@ function init() {
   let shown = -1, wanted = -1, selectToken = 0;
   // Etiqueta "Sword texture" junto al personaje
   const textureTag = document.createElement('div');
-  textureTag.className = 'sword-texture-tag';
+  textureTag.className = 'hero-stat sword-texture-tag';
   textureTag.innerHTML = '<span>Sword texture</span><strong></strong>';
 
   const setPressed = (i) => {
