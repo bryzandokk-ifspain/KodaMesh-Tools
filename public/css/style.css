@@ -2128,9 +2128,15 @@ body.on-landing{overflow:hidden}
 .browse-button:hover,.copy-button:hover,.primary-button:not(:disabled):hover,.nav-upload:hover,.hero-browse:hover,
 .recolor-submit-button:not(:disabled):hover,.recolor-mini-btn:hover,.up-next-btn:hover,.up-back-btn:hover,
 .studio-action-btn:hover,.global-settings-btn:hover,.modal-close:hover,.remove-file:hover{
-  box-shadow:0 0 0 3px rgba(255,122,47,.55)
+  filter:brightness(1.1)
 }
 .nav-button:hover,.nav-button.active,.nav-search:hover,.studio-dropdown-item:hover,.up-tag-chip:hover{
   border-color:var(--orange)!important;color:#fff!important
 }
 .hidden.up-back-btn{display:none!important}
+
+/* Ningún botón lleva borde */
+button,button:hover,button:active,button.active,button.selected,button.open,.gs-row{border:none!important}
+/* La ventana de ajustes cubre toda la pantalla */
+.global-settings-popover{max-width:none;min-width:0}
+.gs-label{white-space:normal}
