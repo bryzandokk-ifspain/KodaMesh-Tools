@@ -5,7 +5,7 @@
 
 function redact(text) {
   let out = String(text);
-  for (const name of ['ROBLOX_API_KEY', 'DATABASE_URL', 'DISCORD_WEBHOOK_URL']) {
+  for (const name of ['ROBLOX_API_KEY', 'DATABASE_URL', 'DISCORD_WEBHOOK_URL', 'DISCORD_API_WEBHOOK_URL']) {
     const secret = String(process.env[name] || '').trim();
     if (secret) out = out.split(secret).join('[hidden]');
   }
@@ -24,6 +24,27 @@ function describe(error) {
     text = `Roblox error (${status}): ${text}${detail ? `\n${detail}` : ''}`;
   }
   return text;
+}
+
+// Green "KodaMesh info!" message, sent to DISCORD_API_WEBHOOK_URL.
+// `ports` is left out for uses that are not a conversion (Studio).
+async function notifyUsage({ ports, total }) {
+  const url = String(process.env.DISCORD_API_WEBHOOK_URL || '').trim();
+  if (!url) return;
+  const field = (name, value) => ({ name, value: `\`\`\`\n${value}\n\`\`\``, inline: true });
+  const fields = [field('Current Api Usage', total)];
+  if (ports !== undefined) fields.unshift(field('Ports', ports));
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ embeds: [{ title: 'KodaMesh info!', color: 0x2ea043, fields }] }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) console.warn('[DISCORD] API webhook rejected the message:', res.status);
+  } catch (sendError) {
+    console.warn('[DISCORD] Could not send usage:', sendError.message);
+  }
 }
 
 async function notifyError(error, context = '') {
@@ -80,4 +101,4 @@ function httpErrorNotifier(req, res, next) {
 
 console.log(process.env.DISCORD_WEBHOOK_URL ? '[DISCORD] Webhook configured.' : '[DISCORD] DISCORD_WEBHOOK_URL is not set.');
 
-module.exports = { notifyError, httpErrorNotifier };
+module.exports = { notifyError, notifyUsage, httpErrorNotifier };
