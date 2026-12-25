@@ -630,6 +630,8 @@
  }
 
  function applyStudioModeUi(mode) {
+  setBuildMode(false);
+  buildMenu.classList.toggle("hidden", mode === "texture");
   studioMode = mode === "texture" ? "texture" : "mesh";
   for (const item of studioDropdownItems) {
    item.classList.toggle("active", item.dataset.studioMode === studioMode);
@@ -1214,7 +1216,7 @@
    setTarget(BAR_PREPARE_END, "Uploading resource pack");
    const form = new FormData();
    form.append("pack", uploadFile, file.name);
-   form.append("changeSwords", String(changeTextureSwords));
+   form.append("changeSwords", String(changeTextureSwords && !extraFields.noSwordSwap));
    for (const [k, v] of Object.entries(extraFields)) {
     if (v !== undefined && v !== null) {
      form.append(k, typeof v === "string" ? v : JSON.stringify(v));
@@ -2061,6 +2063,155 @@
  window.addEventListener("resize", () => {
   if (currentPage === "studio") syncStudioCanvasSize();
  });
+
+ // ---------- Build Pack (draw the 24 BridgeDuels items) ----------
+ const BUILD_KEY = "kodamesh_build_pack";
+ const BUILD_ITEMS = PACK_ITEM_FILES.filter(n => n !== "stone_sword.png");
+ let buildOn = false, buildIndex = 0, meshBackup = null;
+ let buildSlots = {};
+ try { buildSlots = JSON.parse(localStorage.getItem(BUILD_KEY)) || {}; } catch (_) {}
+
+ const buildLabel = f => f.replace(".png", "").replace(/_/g, " ");
+ const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  if (tag === "button") node.type = "button";
+  return node;
+ };
+
+ const buildMenu = el("span", "build-menu");
+ const buildArrow = el("button", "build-arrow", "⌄");
+ buildArrow.setAttribute("aria-label", "More Studio options");
+ const buildSwitch = el("button", "build-switch hidden", "Build Pack");
+ buildMenu.append(buildArrow, buildSwitch);
+ const buildBar = el("div", "build-bar hidden");
+ const buildFolder = el("button", "build-folder");
+ const buildName = el("strong");
+ const buildUpload = el("button", "build-upload", "Upload");
+ const buildGrid = el("div", "build-grid hidden");
+ buildBar.append(buildFolder, buildName, buildUpload, buildGrid);
+ sHeading?.after(buildMenu);
+ (sSubtitle || sHeading)?.after(buildBar);
+
+ function gridToUrl() {
+  const c = document.createElement("canvas");
+  c.width = c.height = gridSize;
+  const ctx = c.getContext("2d");
+  const data = ctx.createImageData(gridSize, gridSize);
+  data.data.set(pixelGrid);
+  ctx.putImageData(data, 0, 0);
+  return c.toDataURL("image/png");
+ }
+
+ const buildDone = () => BUILD_ITEMS.filter(n => buildSlots[n]).length;
+
+ function refreshBuild() {
+  const done = buildDone();
+  const file = BUILD_ITEMS[buildIndex];
+  buildFolder.textContent = `📁 ${done}/${BUILD_ITEMS.length}`;
+  buildFolder.classList.toggle("complete", done === BUILD_ITEMS.length);
+  buildName.textContent = `Drawing: ${buildLabel(file)}`;
+  buildUpload.disabled = done !== BUILD_ITEMS.length;
+  buildGrid.replaceChildren(...BUILD_ITEMS.map((name, i) => {
+   const slot = el("button", "build-slot" + (buildSlots[name] ? " done" : "") + (i === buildIndex ? " current" : ""));
+   const img = el("img");
+   if (buildSlots[name]) img.src = buildSlots[name].url;
+   img.alt = "";
+   slot.append(img, el("span", "", buildLabel(name)));
+   slot.addEventListener("click", () => { saveSlot(); loadSlot(i); buildGrid.classList.add("hidden"); });
+   return slot;
+  }));
+ }
+
+ // An item counts as drawn once it has at least one visible pixel.
+ function saveSlot() {
+  if (!buildOn) return;
+  const file = BUILD_ITEMS[buildIndex];
+  const painted = pixelGrid.some((v, i) => i % 4 === 3 && v > 0);
+  const next = painted ? { size: gridSize, url: gridToUrl() } : null;
+  if ((buildSlots[file]?.url || null) === (next?.url || null)) return;
+  if (next) buildSlots[file] = next; else delete buildSlots[file];
+  try { localStorage.setItem(BUILD_KEY, JSON.stringify(buildSlots)); } catch (_) {}
+  refreshBuild();
+ }
+
+ function setCanvas(size, data) {
+  gridSize = size;
+  pixelGrid = data;
+  undoStack.length = 0;
+  redoStack.length = 0;
+  if (sGridSizeSelect) sGridSizeSelect.value = String(size);
+  syncStudioCanvasSize();
+  renderStudioCanvas();
+ }
+
+ function loadSlot(i) {
+  buildIndex = i;
+  const saved = buildSlots[BUILD_ITEMS[i]];
+  const size = saved?.size || 16;
+  setCanvas(size, new Uint8Array(size * size * 4));
+  refreshBuild();
+  if (!saved) return;
+  const img = new Image();
+  img.onload = () => {
+   if (!buildOn || buildIndex !== i) return;
+   const c = document.createElement("canvas");
+   c.width = c.height = size;
+   const ctx = c.getContext("2d");
+   ctx.drawImage(img, 0, 0);
+   setCanvas(size, new Uint8Array(ctx.getImageData(0, 0, size, size).data));
+  };
+  img.src = saved.url;
+ }
+
+ function setBuildMode(on) {
+  if (on === buildOn) return;
+  if (on) {
+   meshBackup = { size: gridSize, data: pixelGrid };
+   buildOn = true;
+  } else {
+   saveSlot();
+   buildOn = false;
+   setCanvas(meshBackup.size, meshBackup.data);
+  }
+  buildBar.classList.toggle("hidden", !on);
+  buildGrid.classList.add("hidden");
+  sUploadBtn?.classList.toggle("hidden", on);
+  buildSwitch.textContent = on ? "Mesh Creator" : "Build Pack";
+  if (on) {
+   if (sEyebrow) sEyebrow.textContent = "Studio / Build Pack";
+   if (sHeading) sHeading.textContent = "Build Pack";
+   if (sSubtitle) sSubtitle.textContent = "Draw or import all 24 items to upload your BridgeDuels texture pack";
+   loadSlot(buildIndex);
+  }
+ }
+
+ async function uploadBuiltPack() {
+  // Wait for a just-imported or just-drawn image to be saved.
+  saveSlot();
+  if (buildDone() !== BUILD_ITEMS.length) return;
+  if (activeJob) return noticeText("Wait for the current upload to finish.", true);
+  const zip = new JSZip();
+  for (const name of BUILD_ITEMS) {
+   zip.file(`assets/minecraft/textures/items/${name}`, buildSlots[name].url.split(",")[1], { base64: true });
+  }
+  const file = new File([await zip.generateAsync({ type: "blob" })], "My Build Pack.zip", { type: "application/zip" });
+  setBuildMode(false);
+  switchPage("home");
+  await setFileForMode(file, "home");
+  executeJob(file, { noSwordSwap: "true" });
+ }
+
+ buildArrow.addEventListener("click", () => buildSwitch.classList.toggle("hidden"));
+ buildSwitch.addEventListener("click", () => {
+  buildSwitch.classList.add("hidden");
+  if (buildOn) applyStudioModeUi("mesh");
+  else setBuildMode(true);
+ });
+ buildFolder.addEventListener("click", () => { saveSlot(); buildGrid.classList.toggle("hidden"); });
+ buildUpload.addEventListener("click", uploadBuiltPack);
+ setInterval(saveSlot, 500);
 
  sUploadBtn?.addEventListener("click", uploadStudioAsset);
 
