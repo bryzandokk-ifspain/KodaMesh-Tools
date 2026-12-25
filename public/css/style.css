@@ -1467,6 +1467,24 @@ html, body{
 @keyframes tagFloat{50%{translate:0 -8px}}
 body.on-landing{overflow:hidden}
 
+.api-usage{
+  position:absolute;left:8%;top:58%;transform:translateY(-50%);z-index:5;
+  width:172px;height:172px;border:2px solid #333338;border-radius:50%;background:#1c1c1f;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  color:#f4f4f5;font-family:system-ui,sans-serif;pointer-events:none
+}
+.api-usage::after{
+  content:"";position:absolute;top:9px;right:39px;width:11px;height:11px;border-radius:50%;background:#64676f
+}
+.api-usage strong{font-size:30px;font-weight:800}
+.api-usage span{font-size:15px;font-weight:700}
+@media (max-width:820px){
+  .api-usage{left:12px;top:auto;bottom:90px;transform:none;width:96px;height:96px;gap:4px}
+  .api-usage::after{top:4px;right:21px;width:7px;height:7px}
+  .api-usage strong{font-size:17px}
+  .api-usage span{font-size:10px}
+}
+
 @media (max-width:820px){
   .nav-search span,.nav-search kbd{display:none}.nav-search{min-width:0;padding:10px}
   .nav-upload{display:none}
