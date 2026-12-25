@@ -67,7 +67,7 @@ function createFloorGlowTexture() {
   const g = ctx.createRadialGradient(256, 256, 16, 256, 256, 250);
   g.addColorStop(0, 'rgba(255, 240, 200, 0.14)');
   g.addColorStop(0.4, 'rgba(210, 195, 160, 0.06)');
-  g.addColorStop(0.75, 'rgba(77, 141, 255, 0.03)');
+  g.addColorStop(0.75, 'rgba(255, 122, 47, 0.03)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 512);
@@ -342,11 +342,11 @@ function init() {
   ringGroup.add(
     new THREE.Mesh(
       new THREE.RingGeometry(1.05, 1.08, 96),
-      new THREE.MeshBasicMaterial({ color: 0xc9b97d, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     ),
     new THREE.Mesh(
       new THREE.RingGeometry(1.6, 1.62, 96),
-      new THREE.MeshBasicMaterial({ color: 0x4d8dff, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
+      new THREE.MeshBasicMaterial({ color: 0xff7a2f, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
     )
   );
   ringGroup.rotation.x = -Math.PI / 2;
