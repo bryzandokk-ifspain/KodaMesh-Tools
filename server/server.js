@@ -14,9 +14,10 @@ const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 const libraryStore = require('./library-store');
 const creatorPacksStore = require('./creator-packs-store');
 const usageCounter = require('./usage-counter');
-const { notifyError } = require('./discord-logger');
+const { notifyError, httpErrorNotifier } = require('./discord-logger');
 
 const app = express();
+app.use(httpErrorNotifier);
 const PORT = Number(process.env.PORT || 3000);
 const MAX_UPLOAD = 100 * 1024 * 1024;
 const MAX_STUDIO_PNG = 15 * 1024 * 1024;
@@ -371,6 +372,7 @@ app.post('/api/studio/upload', studioLimiter, (req, res) => {
     } catch (uploadError) {
       console.error('[STUDIO UPLOAD]', uploadError);
       notifyError(uploadError, 'Studio upload');
+      res.locals.notified = true;
       return res.status(400).json({ error: safeError(uploadError) });
     }
   });
@@ -511,6 +513,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
     } catch (requestError) {
       console.error('[PORTPACK REQUEST]', requestError);
       notifyError(requestError, 'PortPack upload');
+      res.locals.notified = true;
       if (!res.headersSent) res.status(400).json({ error: safeError(requestError) });
     }
   });
