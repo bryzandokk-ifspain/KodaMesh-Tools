@@ -51,4 +51,33 @@ async function notifyError(error, context = '') {
   }
 }
 
-module.exports = { notifyError };
+// Express middleware: reports every API response with an HTTP error status,
+// including the ones sent by the rate limiters (429).
+const recent = new Map();
+
+function httpErrorNotifier(req, res, next) {
+  let body;
+  const json = res.json.bind(res);
+  res.json = data => { body = data; return json(data); };
+
+  res.on('finish', () => {
+    if (res.statusCode < 400 || res.locals?.notified) return;
+    const path = String(req.originalUrl || '').split('?')[0];
+    if (!path.startsWith('/api/')) return;
+
+    const message = String(body?.error || body?.message || 'Request failed');
+    // The same error is sent once per minute, so a loop cannot flood the channel.
+    const key = `${res.statusCode} ${req.method} ${path} ${message}`;
+    const now = Date.now();
+    for (const [old, time] of recent) if (now - time > 60000) recent.delete(old);
+    if (recent.has(key)) return;
+    recent.set(key, now);
+
+    notifyError(`HTTP ${res.statusCode}: ${message}`, `${req.method} ${path}`);
+  });
+  next();
+}
+
+console.log(process.env.DISCORD_WEBHOOK_URL ? '[DISCORD] Webhook configured.' : '[DISCORD] DISCORD_WEBHOOK_URL is not set.');
+
+module.exports = { notifyError, httpErrorNotifier };
