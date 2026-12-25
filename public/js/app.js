@@ -2092,7 +2092,7 @@
  };
 
  const buildMenu = el("span", "build-menu");
- const buildArrow = el("button", "build-arrow", "⌄");
+ const buildArrow = el("button", "build-arrow", "▾");
  buildArrow.setAttribute("aria-label", "More Studio options");
  const buildSwitch = el("button", "build-switch hidden", "Build Pack");
  buildMenu.append(buildArrow, buildSwitch);
@@ -2108,7 +2108,9 @@
 
  // Items panel: third column, next to the canvas
  const buildEditor = studioLayout.querySelector(".studio-editor-grid");
- buildEditor.append(buildGrid);
+ const buildSide = el("div", "build-side hidden");
+ buildSide.append(buildBar, buildGrid);
+ buildEditor.append(buildSide);
 
  // Separate terminal (a copy of the Studio one) and result box
  const buildTerminal = sTerminal.cloneNode(true);
@@ -2137,7 +2139,6 @@
  const buildOutput = el("div", "hidden");
  buildOutput.append(buildTerminal, buildResultBox);
  sTerminal.after(buildOutput);
- (sSubtitle || sHeading)?.after(buildBar);
 
  function gridToUrl() {
   const c = document.createElement("canvas");
@@ -2220,6 +2221,7 @@
    buildOn = false;
    setCanvas(meshBackup.size, meshBackup.data);
   }
+  buildSide.classList.toggle("hidden", !on);
   buildBar.classList.toggle("hidden", !on);
   buildGrid.classList.toggle("hidden", !on);
   buildEditor.classList.toggle("building", on);
