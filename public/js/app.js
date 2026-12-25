@@ -396,6 +396,8 @@
  const selectedRecolorItems = new Set(RECOLOR_ITEMS);
 
  let activeJob = false;
+ let buildRun = false; // true while a Build Pack upload is running
+ let buildUi = null;   // Build Pack's own terminal
  let modalOpen = false;
  let studioModalOpen = false;
  let shown = 0;
@@ -564,6 +566,7 @@
  }
 
  function activeUi() {
+  if (buildRun && buildUi) return buildUi;
   if (currentPage === "studio") {
    return {
     noticeEl: sNotice,
@@ -1014,6 +1017,14 @@
   forceCompleteProgress("PortPack completed");
 
   const mainText = extractMainOutput(payload);
+
+  // Build Pack shows its result on its own page and is not saved to the library.
+  if (buildRun) {
+   buildResult.value = mainText || "{}";
+   buildResultBox.classList.remove("hidden");
+   lastJobMeta = null;
+   return;
+  }
 
   if (mainOutput) {
    mainOutput.value = mainText || "{}";
@@ -2090,8 +2101,42 @@
  const buildName = el("strong");
  const buildUpload = el("button", "build-upload", "Upload");
  const buildGrid = el("div", "build-grid hidden");
- buildBar.append(buildFolder, buildName, buildUpload, buildGrid);
- sHeading?.after(buildMenu);
+ buildBar.append(buildFolder, buildName, buildUpload);
+ const buildTitleRow = el("div", "build-title-row");
+ sHeading?.before(buildTitleRow);
+ buildTitleRow.append(sHeading, buildMenu);
+
+ // Items panel: third column, next to the canvas
+ const buildEditor = studioLayout.querySelector(".studio-editor-grid");
+ buildEditor.append(buildGrid);
+
+ // Separate terminal (a copy of the Studio one) and result box
+ const buildTerminal = sTerminal.cloneNode(true);
+ const copyOf = node => {
+  const found = buildTerminal.querySelector(`#${node.id}`);
+  found.id = node.id.replace("studio-", "build-");
+  return found;
+ };
+ buildTerminal.id = "build-terminal-panel";
+ buildUi = {
+  noticeEl: sNotice,
+  terminalEl: buildTerminal,
+  terminalOutputEl: copyOf(sTerminalOutput),
+  terminalStateEl: copyOf(sTerminalState),
+  progressLabelEl: copyOf(sProgressLabel),
+  progressStatusEl: copyOf(sProgressStatus),
+  progressTrackEl: copyOf(sProgressTrack),
+  progressFillEl: copyOf(sProgressFill)
+ };
+ const buildResultBox = el("div", "build-result hidden");
+ const buildResult = el("textarea");
+ buildResult.readOnly = true;
+ const buildCopy = el("button", "build-switch", "Copy");
+ buildCopy.addEventListener("click", () => navigator.clipboard?.writeText(buildResult.value));
+ buildResultBox.append(buildResult, buildCopy);
+ const buildOutput = el("div", "hidden");
+ buildOutput.append(buildTerminal, buildResultBox);
+ sTerminal.after(buildOutput);
  (sSubtitle || sHeading)?.after(buildBar);
 
  function gridToUrl() {
@@ -2119,7 +2164,7 @@
    if (buildSlots[name]) img.src = buildSlots[name].url;
    img.alt = "";
    slot.append(img, el("span", "", buildLabel(name)));
-   slot.addEventListener("click", () => { saveSlot(); loadSlot(i); buildGrid.classList.add("hidden"); });
+   slot.addEventListener("click", () => { saveSlot(); loadSlot(i); });
    return slot;
   }));
  }
@@ -2176,7 +2221,10 @@
    setCanvas(meshBackup.size, meshBackup.data);
   }
   buildBar.classList.toggle("hidden", !on);
-  buildGrid.classList.add("hidden");
+  buildGrid.classList.toggle("hidden", !on);
+  buildEditor.classList.toggle("building", on);
+  buildOutput.classList.toggle("hidden", !on);
+  sTerminal.classList.add("hidden");
   sUploadBtn?.classList.toggle("hidden", on);
   buildSwitch.textContent = on ? "Mesh Creator" : "Build Pack";
   if (on) {
@@ -2197,10 +2245,13 @@
    zip.file(`assets/minecraft/textures/items/${name}`, buildSlots[name].url.split(",")[1], { base64: true });
   }
   const file = new File([await zip.generateAsync({ type: "blob" })], "My Build Pack.zip", { type: "application/zip" });
-  setBuildMode(false);
-  switchPage("home");
-  await setFileForMode(file, "home");
-  executeJob(file, { noSwordSwap: "true" });
+  buildResultBox.classList.add("hidden");
+  buildRun = true;
+  try {
+   await executeJob(file, { noSwordSwap: "true" });
+  } finally {
+   buildRun = false;
+  }
  }
 
  buildArrow.addEventListener("click", () => buildSwitch.classList.toggle("hidden"));
