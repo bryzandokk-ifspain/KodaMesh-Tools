@@ -14,6 +14,7 @@ const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 const libraryStore = require('./library-store');
 const creatorPacksStore = require('./creator-packs-store');
 const usageCounter = require('./usage-counter');
+const { notifyError } = require('./discord-logger');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -369,6 +370,7 @@ app.post('/api/studio/upload', studioLimiter, (req, res) => {
       });
     } catch (uploadError) {
       console.error('[STUDIO UPLOAD]', uploadError);
+      notifyError(uploadError, 'Studio upload');
       return res.status(400).json({ error: safeError(uploadError) });
     }
   });
@@ -494,6 +496,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
           }
         } catch (conversionError) {
           console.error(`[PORTPACK ${jobId}]`, conversionError);
+          notifyError(conversionError, `PortPack job ${jobId}`);
           clearTimeout(job.skySelectionTimer);
           job.resolveSkySelection = null;
           job.rejectSkySelection = null;
@@ -507,6 +510,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
       });
     } catch (requestError) {
       console.error('[PORTPACK REQUEST]', requestError);
+      notifyError(requestError, 'PortPack upload');
       if (!res.headersSent) res.status(400).json({ error: safeError(requestError) });
     }
   });
