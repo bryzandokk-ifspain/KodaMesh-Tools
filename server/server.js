@@ -14,7 +14,7 @@ const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 const libraryStore = require('./library-store');
 const creatorPacksStore = require('./creator-packs-store');
 const usageCounter = require('./usage-counter');
-const { notifyError, httpErrorNotifier } = require('./discord-logger');
+const { notifyError, notifyUsage, httpErrorNotifier } = require('./discord-logger');
 
 const app = express();
 app.use(httpErrorNotifier);
@@ -369,6 +369,7 @@ app.post('/api/studio/upload', studioLimiter, (req, res) => {
         textureId: outcome.textureId,
         meshId: outcome.meshId || null
       });
+      notifyUsage({ total: usageCounter.getTotal() });
     } catch (uploadError) {
       console.error('[STUDIO UPLOAD]', uploadError);
       notifyError(uploadError, 'Studio upload');
@@ -492,6 +493,7 @@ app.post('/api/portpack', createLimiter, (req, res) => {
           );
           job.result = result;
           job.status = 'completed';
+          usageCounter.addPort().then(notifyUsage); // not awaited: never delays the job
           job.progress = { percent: 100, status: 'PortPack completed' };
           if (job.logs[job.logs.length - 1] !== '> KodaMesh finished successfully!') {
             job.logs.push('> KodaMesh finished successfully!');
