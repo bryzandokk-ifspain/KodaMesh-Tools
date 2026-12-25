@@ -2176,3 +2176,13 @@ button,button:hover,button:active,button.active,button.selected,button.open,.gs-
 .build-slot.done{background:#14532d}
 .build-slot.current{box-shadow:0 0 12px #ffc93c}
 .build-result.hidden,.build-menu.hidden,.build-bar.hidden,.build-grid.hidden,.build-switch.hidden,#studio-upload-btn.hidden{display:none!important}
+
+/* Build Pack: barra pequeña sobre los objetos, flecha y botón */
+.build-arrow{align-self:flex-start;margin-top:4px;padding:2px 4px;font-size:15px}
+.build-title-row .build-switch{padding:6px 11px;border-radius:8px;font-size:12px;transition:filter .15s,box-shadow .15s}
+.build-title-row .build-switch:hover,.build-upload:not(:disabled):hover{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(255,122,47,.55)}
+.build-side{display:flex;flex-direction:column;gap:6px;min-width:0}
+.build-side .build-bar{flex-wrap:nowrap;gap:6px;margin:0}
+.build-side .build-folder,.build-side .build-upload{flex-shrink:0;padding:6px 9px;border-radius:8px;font-size:11px}
+.build-side .build-bar strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.build-side.hidden{display:none!important}
