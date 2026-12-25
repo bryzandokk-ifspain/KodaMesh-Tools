@@ -2151,3 +2151,23 @@ button,button:hover,button:active,button.active,button.selected,button.open,.gs-
 }
 /* La espada seleccionada se marca con el fondo, ya que los botones no llevan borde */
 .sword-btn[aria-pressed="true"]{background:rgba(255,201,60,.28)!important;box-shadow:0 0 18px rgba(255,201,60,.5)!important}
+
+/* Build Pack */
+#studio-heading{display:inline-block;vertical-align:middle}
+.build-menu{display:inline-flex;align-items:center;gap:8px;margin-left:10px;vertical-align:middle}
+.build-arrow{background:none;color:#fff8e7;font-size:34px;line-height:1;cursor:pointer;padding:0 8px}
+.build-switch,.build-upload,.build-folder{padding:10px 16px;border-radius:10px;font:inherit;cursor:pointer}
+.build-switch,.build-upload{background:#ffc93c;color:#14110a}
+.build-upload{margin-left:auto}
+.build-upload:disabled{opacity:.4;cursor:not-allowed}
+.build-folder{background:#2e2714;color:#fff8e7}
+.build-folder.complete{background:#22c55e;color:#06210f}
+.build-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0;color:#fff8e7}
+.build-bar strong{text-transform:capitalize}
+.build-grid{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.build-slot{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:10px;background:#221d10;color:#fff8e7;font:inherit;font-size:11px;text-transform:capitalize;cursor:pointer}
+.build-slot img{width:44px;height:44px;image-rendering:pixelated;background:#14110a}
+.build-slot img:not([src]){visibility:hidden}
+.build-slot.done{background:#14532d}
+.build-slot.current{box-shadow:0 0 12px #ffc93c}
+.build-menu.hidden,.build-bar.hidden,.build-grid.hidden,.build-switch.hidden,#studio-upload-btn.hidden{display:none!important}
