@@ -398,6 +398,7 @@
  let activeJob = false;
  let buildRun = false; // true while a Build Pack upload is running
  let buildUi = null;   // Build Pack's own terminal
+ let routeReady = false;
  let modalOpen = false;
  let studioModalOpen = false;
  let shown = 0;
@@ -681,6 +682,7 @@
   closeStudioMenu();
   closeOverlayBlocksPopover();
   updateButton();
+  syncRoute();
  }
 
  function noticeText(t, error = false) {
@@ -2235,6 +2237,7 @@
    if (sSubtitle) sSubtitle.textContent = "Draw or import all 24 items to upload your BridgeDuels texture pack";
    loadSlot(buildIndex);
   }
+  syncRoute();
  }
 
  async function uploadBuiltPack() {
@@ -2334,6 +2337,37 @@
  syncStudioCanvasSize();
  renderStudioCanvas();
  applyStudioModeUi("mesh");
+
+ // ---------- Direcciones #/nombre ----------
+ function currentRoute() {
+  if (currentPage === "landing") return "";
+  if (currentPage !== "studio") return currentPage;
+  if (buildOn) return "build-pack";
+  return studioMode === "texture" ? "texture-creator" : "mesh-creator";
+ }
+
+ function syncRoute() {
+  if (!routeReady) return;
+  const hash = currentRoute() ? `#/${currentRoute()}` : "";
+  if (location.hash !== hash) history.pushState(null, "", hash || location.pathname + location.search);
+ }
+
+ function applyRoute() {
+  const route = location.hash.replace(/^#\/?/, "").replace(/\/$/, "").toLowerCase();
+  routeReady = false;
+  if (["home", "overlay", "recolor", "library"].includes(route)) switchPage(route);
+  else if (route === "texture-creator") switchPage("studio", "texture");
+  else if (route === "mesh-creator" || route === "build-pack") {
+   switchPage("studio", "mesh");
+   if (route === "build-pack") setBuildMode(true);
+  } else switchPage("landing");
+  routeReady = true;
+ }
+
+ window.addEventListener("popstate", applyRoute);
+ window.addEventListener("hashchange", applyRoute);
+ if (location.hash) applyRoute();
+ routeReady = true;
 
  renderRecolorItems();
  setRecolorMode("tint");
