@@ -56,6 +56,22 @@
   return d.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
  }
 
+ // "API Usage" circle on the landing page
+ async function refreshApiUsage() {
+  const el = document.getElementById("api-usage-total");
+  if (!el || !API_BASE_URL) return;
+  try {
+   const res = await fetch(`${API_BASE_URL}/api/usage`);
+   const data = await res.json();
+   const n = Number(data.total);
+   if (!res.ok || !Number.isFinite(n)) return;
+   const short = (value, unit) => `${Math.floor(value * 100) / 100}${unit}+`;
+   el.textContent = n >= 1e6 ? short(n / 1e6, "M") : n >= 1e3 ? short(n / 1e3, "K") : String(n);
+  } catch (_) {}
+ }
+ refreshApiUsage();
+ setInterval(refreshApiUsage, 15000);
+
  let libraryRequestId = 0;
  let librarySearchTimer = null;
 
