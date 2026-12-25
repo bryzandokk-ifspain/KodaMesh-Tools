@@ -1467,20 +1467,6 @@ html, body{
 @keyframes tagFloat{50%{translate:0 -8px}}
 body.on-landing{overflow:hidden}
 
-.api-usage{
-  position:absolute;left:8%;top:58%;transform:translateY(-50%);z-index:5;
-  width:172px;height:172px;border:2px solid #ffc93c;border-radius:50%;background:#221d10;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
-  color:#fff8e7;font-family:var(--font-title);pointer-events:none
-}
-.api-usage strong{font-size:42px;font-weight:400;line-height:1}
-.api-usage span{font-size:22px;font-weight:400}
-@media (max-width:820px){
-  .api-usage{left:12px;top:auto;bottom:90px;transform:none;width:96px;height:96px;gap:4px}
-  .api-usage strong{font-size:24px}
-  .api-usage span{font-size:13px}
-}
-
 @media (max-width:820px){
   .nav-search span,.nav-search kbd{display:none}.nav-search{min-width:0;padding:10px}
   .nav-upload{display:none}
@@ -2141,17 +2127,27 @@ button,button:hover,button:active,button.active,button.selected,button.open,.gs-
 .global-settings-popover{max-width:none;min-width:0}
 .gs-label{white-space:normal}
 
-/* "Sword texture" junto al personaje */
-.sword-texture-tag{
-  position:absolute;left:calc(50% + 28vh);bottom:13vh;height:118px;z-index:3;pointer-events:none;
-  display:flex;flex-direction:column;gap:4px;font-family:system-ui,sans-serif;white-space:nowrap
+/* Etiquetas a los lados del personaje: API Usage (izquierda) y Sword texture (derecha) */
+.hero-stat{
+  position:absolute;bottom:13vh;height:130px;z-index:3;pointer-events:none;
+  display:flex;flex-direction:column;gap:6px;font-family:var(--font-title);letter-spacing:.5px;white-space:nowrap
 }
-.sword-texture-tag span{font-size:13px;color:#b9ae92}
-.sword-texture-tag strong{font-size:17px;font-weight:800;color:#fff8e7}
-.sword-texture-tag::before{content:"";flex:1;order:3;width:1px;margin-top:4px;background:linear-gradient(rgba(255,248,231,.55),rgba(255,248,231,.15))}
-.sword-texture-tag::after{content:"";order:4;width:8px;height:3px;margin:-4px 0 0 -3.5px;border-radius:50%;background:#fff8e7}
+.hero-stat span{font-size:17px;color:#b9ae92}
+.hero-stat strong{font-size:26px;font-weight:400;color:#fff8e7;line-height:1}
+.hero-stat::before{content:"";flex:1;order:3;width:1px;margin-top:4px;background:linear-gradient(rgba(255,248,231,.55),rgba(255,248,231,.15))}
+.hero-stat::after{content:"";order:4;width:8px;height:3px;margin:-6px 0 0;border-radius:50%;background:#fff8e7}
+.api-usage{right:calc(50% + 28vh);align-items:flex-end}
+.api-usage::after{margin-right:-3.5px}
+.sword-texture-tag{left:calc(50% + 28vh);align-items:flex-start}
+.sword-texture-tag::after{margin-left:-3.5px}
 @media (max-width:820px){
-  .sword-texture-tag{left:auto;right:14px;bottom:130px;height:80px}
+  .hero-stat{bottom:130px;height:80px}
+  .hero-stat span{font-size:13px}
+  .hero-stat strong{font-size:19px}
+  .api-usage{right:auto;left:14px;align-items:flex-start}
+  .api-usage::after{margin:-6px 0 0 -3.5px}
+  .sword-texture-tag{left:auto;right:14px;align-items:flex-end}
+  .sword-texture-tag::after{margin:-6px -3.5px 0 0}
 }
 /* La espada seleccionada se marca con el fondo, ya que los botones no llevan borde */
 .sword-btn[aria-pressed="true"]{background:rgba(255,201,60,.28)!important;box-shadow:0 0 18px rgba(255,201,60,.5)!important}
