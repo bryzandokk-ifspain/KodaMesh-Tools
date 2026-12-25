@@ -13,6 +13,7 @@ process.on('uncaughtException', error => console.error('[UNCAUGHT EXCEPTION]', e
 const { portPack, uploadStudioAssetBuffer } = require('./portpack-engine');
 const libraryStore = require('./library-store');
 const creatorPacksStore = require('./creator-packs-store');
+const usageCounter = require('./usage-counter');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -344,6 +345,8 @@ function safeError(error) {
   }
   return raw.slice(0, 500);
 }
+
+app.get('/api/usage', (_req, res) => res.json({ success: true, total: usageCounter.getTotal() }));
 
 app.get('/api/health', (_req, res) => res.json({ success: true, service: 'KodaMesh PortPack API' }));
 
